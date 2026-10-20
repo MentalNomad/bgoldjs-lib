@@ -181,7 +181,6 @@ function tapBranchHash(a: Uint8Array, b: Uint8Array): Uint8Array {
  * @returns The serialized script as a Buffer.
  */
 function serializeScript(s: Uint8Array): Uint8Array {
-  /* global BigInt */
   const varintLen = varuint.encodingLength(s.length);
   const buffer = new Uint8Array(varintLen);
   varuint.encode(s.length, buffer);

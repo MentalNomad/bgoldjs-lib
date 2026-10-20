@@ -232,7 +232,9 @@ export class Block {
       false,
       mutated,
     );
-    return !mutated.value && tools.compare(this.merkleRoot!, actualMerkleRoot) === 0;
+    return (
+      !mutated.value && tools.compare(this.merkleRoot!, actualMerkleRoot) === 0
+    );
   }
 
   private __checkWitnessCommit(): boolean {
