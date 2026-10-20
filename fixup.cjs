@@ -15,6 +15,10 @@ const processFiles = (dir) => {
     const filePath = path.join(dir, file);
     if (fs.lstatSync(filePath).isDirectory()) {
       processFiles(filePath);
+    } else if (filePath.endsWith('.js')) {
+      const cjsPath = filePath.slice(0, -3) + '.cjs';
+      fs.renameSync(filePath, cjsPath);
+      updateRequires(cjsPath);
     } else if (filePath.endsWith('.cjs')) {
       updateRequires(filePath);
     }
