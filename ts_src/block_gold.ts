@@ -117,17 +117,13 @@ export class BlockGold implements LwmaBlock {
     return crypto.hash256(tools.concat([level[0], reserved]));
   }
 
-  toBuffer(headersOnly = false, legacy = false): Uint8Array {
-    const headerLength = legacy
-      ? 80
-      : 140 + varIntSize(this.solution.length) + this.solution.length;
-    const txs =
-      headersOnly || !this.transactions ? undefined : this.transactions;
-    const total =
-      headerLength +
-      (txs
-        ? varIntSize(txs.length) + txs.reduce((n, tx) => n + tx.byteLength(), 0)
-        : 0);
+  toBuffer(
+    headersOnly = false,
+    legacy = false,
+    allowWitness = true,
+  ): Uint8Array {
+    const txs = headersOnly ? undefined : this.transactions;
+    const total = this.byteLength(headersOnly, allowWitness, legacy);
     const out = new Uint8Array(total);
     const w = new BufferWriter(out);
     w.writeInt32(this.version);
@@ -149,22 +145,33 @@ export class BlockGold implements LwmaBlock {
     if (txs) {
       w.writeVarInt(txs.length);
       for (const tx of txs) {
-        const raw = tx.toBuffer();
+        const raw = serializeTransaction(tx, allowWitness);
         w.writeSlice(raw);
       }
     }
     return w.end();
   }
 
-  toHex(headersOnly = false, legacy = false): string {
-    return tools.toHex(this.toBuffer(headersOnly, legacy));
+  toHex(headersOnly = false, legacy = false, allowWitness = true): string {
+    return tools.toHex(this.toBuffer(headersOnly, legacy, allowWitness));
   }
-  byteLength(
-    headersOnly = false,
-    _allowWitness = true,
-    legacy = false,
-  ): number {
-    return this.toBuffer(headersOnly, legacy).length;
+  byteLength(headersOnly = false, allowWitness = true, legacy = false): number {
+    const headerLength = legacy
+      ? 80
+      : 140 + varIntSize(this.solution.length) + this.solution.length;
+    const txs = headersOnly ? undefined : this.transactions;
+    return (
+      headerLength +
+      (txs
+        ? varIntSize(txs.length) +
+          txs.reduce((n, tx) => n + tx.byteLength(allowWitness), 0)
+        : 0)
+    );
+  }
+  weight(): number {
+    const stripped = this.byteLength(false, false);
+    const total = this.byteLength(false, true);
+    return stripped * 3 + total;
   }
   getHash(network: BlockGoldNetwork): Uint8Array {
     return crypto.hash256(
@@ -286,4 +293,28 @@ function readCanonicalVarInt(reader: BufferReader): bigint {
   if (reader.offset - start !== size)
     throw new Error('Noncanonical CompactSize integer');
   return value;
+}
+
+function serializeTransaction(
+  tx: Transaction,
+  allowWitness: boolean,
+): Uint8Array {
+  if (allowWitness) return tx.toBuffer();
+  const out = new Uint8Array(tx.byteLength(false));
+  const writer = new BufferWriter(out);
+  writer.writeUInt32(tx.version);
+  writer.writeVarInt(tx.ins.length);
+  for (const input of tx.ins) {
+    writer.writeSlice(input.hash);
+    writer.writeUInt32(input.index);
+    writer.writeVarSlice(input.script);
+    writer.writeUInt32(input.sequence);
+  }
+  writer.writeVarInt(tx.outs.length);
+  for (const output of tx.outs) {
+    writer.writeUInt64(output.value);
+    writer.writeVarSlice(output.script);
+  }
+  writer.writeUInt32(tx.locktime);
+  return writer.end();
 }

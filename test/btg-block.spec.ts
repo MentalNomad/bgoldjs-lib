@@ -64,6 +64,22 @@ describe('BTG extended block headers', () => {
     assert.strictEqual(block.transactions?.length, 11);
     assert.deepStrictEqual(block.toBuffer(), raw);
     assert.strictEqual(block.checkTxRoots(), true);
+    assert.strictEqual(block.hasWitness(), true);
+    assert.strictEqual(raw.length, 2932);
+
+    const stripped = block.toBuffer(false, false, false);
+    assert.strictEqual(stripped.length, 2896);
+    assert.strictEqual(stripped.length, block.byteLength(false, false));
+    assert.ok(stripped.length < raw.length);
+    const strippedBlock = BlockGold.fromBuffer(stripped);
+    assert.strictEqual(strippedBlock.hasWitness(), false);
+    assert.deepStrictEqual(strippedBlock.toBuffer(), stripped);
+    assert.strictEqual(block.weight(), stripped.length * 3 + raw.length);
+    assert.strictEqual(block.weight(), 11620);
+    assert.strictEqual(
+      block.toHex(false, false, false).length,
+      stripped.length * 2,
+    );
   });
 
   it('marks duplicate merkle siblings and makes root validation reject the mutated tree', () => {

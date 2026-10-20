@@ -17,10 +17,9 @@ Scope: published bgoldjs-lib 5.2.0 (`references/historical-published/package`) a
 | `equihashjs-verify` transitive `Equihash` and `networks` | Replace | Do not retain the floating archived Git dependency. Use the narrow `verifyEquihash` proof-only adaptation of BTCGPU Core21's MIT-licensed verifier with `@noble/hashes` BLAKE2b; configure the historical 200,9/ZcashPoW and post-fork 144,5/BgoldPoW eras explicitly. |
 | `Psbt`, `PsbtTxInput`, `PsbtTxOutput` | Adapt | Keep upstream PSBT and modern input/output types. BTG ForkID signing and prevout/fee protections are implemented as narrow SDK adapters. |
 | `Transaction` | Adapt | Keep current transaction class and bigint-valued amounts. Preserve the BTG ForkID79 digest/signature behavior through explicit APIs. |
-| `TransactionBuilder` | Defer/retire | Removed by modern bitcoinjs-lib; recommend PSBT for construction/signing. No unsafe compatibility builder is planned. |
-| Legacy `BlockGold` parsing/hash/target APIs | Adapt | `fromBuffer`, `fromHex`, `toBuffer`, `toHex`, `byteLength`, `calculateTarget`, `getHash`, `getId`, and `getUTCDate` map to `BlockGold`. `checkProofOfWork(validateSolution, network)` reports unavailable when requested to validate a post-fork Equihash solution until the vetted verifier is integrated. |
+| `TransactionBuilder` | Adapt | The modern upstream removed the class; use `Psbt` for transaction construction/signing and follow the SDK's PSBT migration examples. No `TransactionBuilder` compatibility class is exported. |
+| Legacy `BlockGold` parsing/hash/target APIs | Adapt | `fromBuffer`, `fromHex`, `toBuffer`, `toHex`, `byteLength`, `calculateTarget`, `getHash`, `getId`, `getUTCDate`, and `weight` map to `BlockGold`. Serialization keeps the historical `legacy` argument and adds a final `allowWitness` argument; `byteLength` keeps the historical `(headersOnly, allowWitness, legacy)` order. `checkProofOfWork(validateSolution, network)` validates the configured Equihash proof after target comparison when requested and applicable to the configured proof era. |
 | Legacy merkle/witness helpers | Adapt | `BlockGold.calculateMerkleRoot`, `getWitnessCommit`, `hasWitnessCommit`, `hasWitness`, and `checkTxRoots` preserve the useful behavior and detect duplicate sibling mutation, including in witness trees. |
-| Legacy block weight | Defer | Weight needs witness-stripped extended-block serialization details that were not part of the qualified fixture contract. |
 
 ## Material behavior and breaking changes
 
