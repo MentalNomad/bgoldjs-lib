@@ -23,6 +23,7 @@ import { p2sh } from './p2sh.js';
 import { p2wpkh } from './p2wpkh.js';
 import { p2wsh } from './p2wsh.js';
 import { p2tr } from './p2tr.js';
+import { p2cltvms } from './p2cltvms.js';
 
 export interface Payment {
   name?: string;
@@ -43,6 +44,8 @@ export interface Payment {
   redeemVersion?: number;
   scriptTree?: Taptree;
   witness?: Uint8Array[];
+  /** BIP65 locktime operand used by p2cltvms, when known. */
+  locktime?: number;
 }
 
 export type PaymentCreator = (a: Payment, opts?: PaymentOpts) => Payment;
@@ -58,7 +61,7 @@ export type StackElement = Uint8Array | number;
 export type Stack = StackElement[];
 export type StackFunction = () => Stack;
 
-export { embed, p2ms, p2pk, p2pkh, p2sh, p2wpkh, p2wsh, p2tr };
+export { embed, p2ms, p2pk, p2pkh, p2sh, p2wpkh, p2wsh, p2tr, p2cltvms };
 
 // TODO
 // witness commitment

@@ -1499,6 +1499,9 @@ function canFinalize(
     case 'multisig':
       const p2ms = payments.p2ms({ output: script });
       return hasSigs(p2ms.m!, input.partialSig, p2ms.pubkeys);
+    case 'cltvmultisig':
+      const cltvms = payments.p2cltvms({ output: script });
+      return hasSigs(cltvms.m!, input.partialSig, cltvms.pubkeys);
     default:
       return false;
   }
@@ -1561,10 +1564,29 @@ function checkPartialBtgSignatures(input: PsbtInput, network: Network): void {
   }
 }
 
+function checkCltvTransactionConstraints(
+  inputIndex: number,
+  tx: Transaction,
+  operand: number,
+): void {
+  const locktimeThreshold = 500_000_000;
+  const input = tx.ins[inputIndex];
+  if (!input) throw new Error(`Input #${inputIndex} does not exist`);
+  if (operand < locktimeThreshold !== tx.locktime < locktimeThreshold) {
+    throw new Error(`Input #${inputIndex} has a mismatched CLTV locktime type`);
+  }
+  if (tx.locktime < operand) {
+    throw new Error(`Input #${inputIndex} transaction locktime is below CLTV`);
+  }
+  if (input.sequence === 0xffffffff) {
+    throw new Error(`Input #${inputIndex} has a final sequence for CLTV`);
+  }
+}
+
 function validateFinalizedBtgInput(
   inputIndex: number,
   input: PsbtInput | undefined,
-  _unsignedTx: Transaction,
+  unsignedTx: Transaction,
   cache: PsbtCache,
   validator: ValidateSigFunction,
 ): boolean {
@@ -1708,6 +1730,28 @@ function validateFinalizedBtgInput(
     pubkeys = p2ms.pubkeys;
     isMultisig = true;
     requiredSignatures = p2ms.m;
+  } else if (scriptType === 'cltvmultisig') {
+    const p2cltvms = payments.p2cltvms({ output: meaningfulScript });
+    const isMinimalDummy = isSegwit
+      ? signatureItems[0] instanceof Uint8Array &&
+        signatureItems[0].length === 0
+      : signatureItems[0] === 0;
+    if (
+      !isMinimalDummy ||
+      !p2cltvms.m ||
+      !p2cltvms.pubkeys ||
+      signatureItems.length - 1 !== p2cltvms.m ||
+      signatureItems.slice(1).some(item => !(item instanceof Uint8Array))
+    ) {
+      throw new Error(
+        `Input #${inputIndex} has an invalid CLTV multisig stack`,
+      );
+    }
+    checkCltvTransactionConstraints(inputIndex, unsignedTx, p2cltvms.locktime!);
+    signatures = signatureItems.slice(1) as Uint8Array[];
+    pubkeys = p2cltvms.pubkeys;
+    isMultisig = true;
+    requiredSignatures = p2cltvms.m;
   } else {
     throw new Error(`Input #${inputIndex} uses an unsupported BTG script`);
   }
@@ -2458,6 +2502,12 @@ function getPayment(
         signatures: sigs,
       });
       break;
+    case 'cltvmultisig':
+      payment = payments.p2cltvms({
+        output: script,
+        signatures: getSortedSigs(script, partialSig, 'cltvmultisig'),
+      });
+      break;
     case 'pubkey':
       payment = payments.p2pk({
         output: script,
@@ -2576,10 +2626,14 @@ function getSignersFromHD(
 function getSortedSigs(
   script: Uint8Array,
   partialSig: PartialSig[],
+  scriptType: ScriptType = 'multisig',
 ): Uint8Array[] {
-  const p2ms = payments.p2ms({ output: script });
+  const multisig =
+    scriptType === 'cltvmultisig'
+      ? payments.p2cltvms({ output: script })
+      : payments.p2ms({ output: script });
   // for each pubkey in order of p2ms script
-  return p2ms
+  return multisig
     .pubkeys!.map(pk => {
       // filter partialSig array by pubkey being equal
       return (
@@ -2891,28 +2945,39 @@ type AllScriptType =
   | 'witnesspubkeyhash'
   | 'pubkeyhash'
   | 'multisig'
+  | 'cltvmultisig'
   | 'pubkey'
   | 'nonstandard'
   | 'p2sh-witnesspubkeyhash'
   | 'p2sh-pubkeyhash'
   | 'p2sh-multisig'
+  | 'p2sh-cltvmultisig'
   | 'p2sh-pubkey'
   | 'p2sh-nonstandard'
   | 'p2wsh-pubkeyhash'
   | 'p2wsh-multisig'
+  | 'p2wsh-cltvmultisig'
   | 'p2wsh-pubkey'
   | 'p2wsh-nonstandard'
   | 'p2sh-p2wsh-pubkeyhash'
   | 'p2sh-p2wsh-multisig'
+  | 'p2sh-p2wsh-cltvmultisig'
   | 'p2sh-p2wsh-pubkey'
   | 'p2sh-p2wsh-nonstandard';
 type ScriptType =
   | 'witnesspubkeyhash'
   | 'pubkeyhash'
   | 'multisig'
+  | 'cltvmultisig'
   | 'pubkey'
   | 'nonstandard';
 function classifyScript(script: Uint8Array): ScriptType {
+  try {
+    payments.p2cltvms({ output: script });
+    return 'cltvmultisig';
+  } catch {
+    // Other supported script forms are checked below.
+  }
   if (isP2WPKH(script)) return 'witnesspubkeyhash';
   if (isP2PKH(script)) return 'pubkeyhash';
   if (isP2MS(script)) return 'multisig';
