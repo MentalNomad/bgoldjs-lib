@@ -172,7 +172,10 @@ async function run() {
       signed.finalizeAllInputs();
       assert.equal(signed.getFee(), 10000n);
       const tx = signed.extractTransaction();
-      const roundtrip = sdk.Psbt.fromBase64(signed.toBase64(), { network }).extractTransaction();
+      const imported = sdk.Psbt.fromBase64(signed.toBase64(), { network });
+      assert.throws(() => imported.extractTransaction(), /validat/i);
+      validate(imported);
+      const roundtrip = imported.extractTransaction();
       assert.equal(roundtrip.toHex(), tx.toHex());
       const acceptance = await allowed(tx.toHex());
       records.cases.push({ form: f.kind, sighash: flag, txid: tx.getId(), accepted: acceptance.allowed, fee: signed.getFee().toString() });

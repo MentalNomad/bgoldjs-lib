@@ -3,8 +3,10 @@ import * as crypto from './crypto.js';
 import * as networks from './networks.js';
 import * as payments from './payments/index.js';
 import * as script from './script.js';
-export { address, crypto, networks, payments, script };
+import * as lwma from './lwma.js';
+export { address, crypto, networks, payments, script, lwma };
 export { Block } from './block.js';
+export { BlockGold } from './block_gold.js';
 /** @hidden */
 export { TaggedHashPrefix } from './crypto.js';
 export { Psbt, PsbtTxInput, PsbtTxOutput, Signer, SignerAsync, HDSigner, HDSignerAsync, toXOnly, } from './psbt.js';

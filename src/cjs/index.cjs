@@ -49,7 +49,9 @@ exports.initEccLib =
   exports.opcodes =
   exports.toXOnly =
   exports.Psbt =
+  exports.BlockGold =
   exports.Block =
+  exports.lwma =
   exports.script =
   exports.payments =
   exports.networks =
@@ -66,11 +68,20 @@ const payments = __importStar(require('./payments/index.cjs'));
 exports.payments = payments;
 const script = __importStar(require('./script.cjs'));
 exports.script = script;
+const lwma = __importStar(require('./lwma.cjs'));
+exports.lwma = lwma;
 var block_js_1 = require('./block.cjs');
 Object.defineProperty(exports, 'Block', {
   enumerable: true,
   get: function () {
     return block_js_1.Block;
+  },
+});
+var block_gold_js_1 = require('./block_gold.cjs');
+Object.defineProperty(exports, 'BlockGold', {
+  enumerable: true,
+  get: function () {
+    return block_gold_js_1.BlockGold;
   },
 });
 var psbt_js_1 = require('./psbt.cjs');
