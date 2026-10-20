@@ -1579,8 +1579,7 @@ function validateFinalizedBtgInput(
       !isMinimalDummy ||
       !p2ms.m ||
       !p2ms.pubkeys ||
-      signatureItems.length - 1 < p2ms.m ||
-      signatureItems.length - 1 > p2ms.pubkeys.length ||
+      signatureItems.length - 1 !== p2ms.m ||
       signatureItems.slice(1).some(item => !(item instanceof Uint8Array))
     ) {
       throw new Error(`Input #${inputIndex} has an invalid multisig stack`);

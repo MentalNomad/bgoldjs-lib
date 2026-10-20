@@ -3,7 +3,14 @@ import * as ecc from 'tiny-secp256k1';
 import ECPairFactory from 'ecpair';
 import { describe, it } from 'mocha';
 
-import { networks, payments, Psbt, Transaction } from 'bitcoinjs-lib';
+import {
+  networks,
+  payments,
+  Psbt,
+  script as bscript,
+  Transaction,
+} from 'bitcoinjs-lib';
+import { witnessStackToScriptWitness } from 'bitcoinjs-lib/src/psbt/psbtutils';
 
 const ECPair = ECPairFactory(ecc);
 const privateKey = Uint8Array.from({ length: 32 }, (_, i) =>
@@ -309,4 +316,74 @@ describe('Bitcoin Gold ForkID transactions', () => {
       true,
     );
   });
+
+  for (const wrap of ['p2wsh', 'p2sh-p2wsh', 'p2sh'] as const) {
+    it(`rejects extra finalized signatures for ${wrap.toUpperCase()} multisig`, () => {
+      const multisig = payments.p2ms({
+        m: 1,
+        pubkeys: [keyPair.publicKey, secondKeyPair.publicKey],
+      });
+      const witness = payments.p2wsh({
+        redeem: multisig,
+        network: networks.bitcoingold,
+      });
+      const outer =
+        wrap === 'p2sh'
+          ? payments.p2sh({ redeem: multisig, network: networks.bitcoingold })
+          : wrap === 'p2sh-p2wsh'
+            ? payments.p2sh({ redeem: witness, network: networks.bitcoingold })
+            : witness;
+      const funding = makeFundingTransaction(outer.output!);
+      const psbt = new Psbt({ network: networks.bitcoingold });
+      psbt.addInput({
+        hash: funding.getHash(),
+        index: 0,
+        ...(wrap === 'p2sh'
+          ? {
+              nonWitnessUtxo: funding.toBuffer(),
+              redeemScript: multisig.output!,
+            }
+          : {
+              witnessUtxo: { script: outer.output!, value: 100_000n },
+              ...(wrap === 'p2sh-p2wsh'
+                ? { redeemScript: witness.output! }
+                : {}),
+              witnessScript: multisig.output!,
+            }),
+      });
+      psbt.addOutput({ script: outer.output!, value: 90_000n });
+      psbt.signInput(0, keyPair).signInput(0, secondKeyPair);
+      const signatures = psbt.data.inputs[0].partialSig!.map(
+        partialSig => partialSig.signature,
+      );
+      const input = psbt.data.inputs[0];
+      delete input.partialSig;
+      delete input.redeemScript;
+      delete input.witnessScript;
+      if (wrap === 'p2sh') {
+        input.finalScriptSig = bscript.compile([
+          0,
+          ...signatures,
+          multisig.output!,
+        ]);
+      } else {
+        if (wrap === 'p2sh-p2wsh') {
+          input.finalScriptSig = bscript.compile([witness.output!]);
+        }
+        input.finalScriptWitness = witnessStackToScriptWitness([
+          new Uint8Array(0),
+          ...signatures,
+          multisig.output!,
+        ]);
+      }
+
+      const imported = Psbt.fromBase64(psbt.toBase64(), {
+        network: networks.bitcoingold,
+      });
+      assert.throws(
+        () => imported.validateSignaturesOfInput(0, validator),
+        /invalid multisig stack/,
+      );
+    });
+  }
 });
