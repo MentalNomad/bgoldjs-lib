@@ -196,8 +196,8 @@ export const bitcoingoldtestnet: BTGNetwork = {
   equihashForkHeight: 14300,
   equihashLegacy: { n: 200, k: 9, person: 'ZcashPoW' },
   equihash: { n: 144, k: 5, person: 'BgoldPoW' },
-  lwma: lwmaConfig('test', 1, 14300, 13772, 10, false, BTG_POW_LIMIT),
-  lwmaLegacy: lwmaConfig('test', 1, 14300, 13632, 3, false, BTG_POW_LIMIT),
+  lwma: lwmaConfig('test', 81, 14300, 13772, 10, false, BTG_POW_LIMIT),
+  lwmaLegacy: lwmaConfig('test', 81, 14300, 13632, 3, false, BTG_POW_LIMIT),
 };
 
 /** Bitcoin Gold regtest. Uses the BTG-specific `btgrt` witness HRP. */

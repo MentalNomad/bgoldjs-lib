@@ -150,7 +150,21 @@ export class BufferReader {
   }
 
   readVarInt(): bigint {
-    const { bigintValue, bytes } = varuint.decode(this.buffer, this.offset);
+    const prefix = this.buffer[this.offset];
+    if (prefix === undefined) throw new Error('buffer too small');
+    const bytes =
+      prefix < 0xfd ? 1 : prefix === 0xfd ? 3 : prefix === 0xfe ? 5 : 9;
+    if (this.buffer.length - this.offset < bytes)
+      throw new Error('buffer too small');
+
+    const { bigintValue } = varuint.decode(this.buffer, this.offset);
+    if (
+      (bytes === 3 && bigintValue < 0xfdn) ||
+      (bytes === 5 && bigintValue <= 0xffffn) ||
+      (bytes === 9 && bigintValue <= 0xffffffffn)
+    ) {
+      throw new Error('Non-canonical CompactSize integer');
+    }
     this.offset += bytes;
     return bigintValue;
   }

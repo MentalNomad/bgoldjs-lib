@@ -4,6 +4,7 @@ import ECPairFactory from 'ecpair';
 import { describe, it } from 'mocha';
 
 import {
+  Block,
   networks,
   payments,
   Psbt,
@@ -65,6 +66,7 @@ describe('Bitcoin Gold ForkID transactions', () => {
     });
     assert.strictEqual(networks.bitcoingoldtestnet.forkHeight, 1);
     assert.strictEqual(networks.bitcoingoldtestnet.equihashForkHeight, 14300);
+    assert.strictEqual(networks.bitcoingoldtestnet.lwma.enableHeight, 81);
     assert.strictEqual(
       networks.bitcoingoldtestnet.lwmaLegacy?.adjustWeight,
       13632,
@@ -117,6 +119,41 @@ describe('Bitcoin Gold ForkID transactions', () => {
         Uint8Array.from({ length: 32 }, (_, i) => (i === 31 ? 1 : 0)),
       );
     }
+  });
+
+  it('rejects non-canonical CompactSize integers in strict and prefix transaction parsing', () => {
+    const tx = new Transaction();
+    tx.addInput(new Uint8Array(32).fill(1), 0);
+    tx.addOutput(Uint8Array.of(0x51), 10n);
+    const encoded = tx.toBuffer();
+    const nonCanonical = new Uint8Array(encoded.length + 2);
+    nonCanonical.set(encoded.subarray(0, 4), 0);
+    nonCanonical.set([0xfd, 0x01, 0x00], 4);
+    nonCanonical.set(encoded.subarray(5), 7);
+
+    assert.throws(
+      () => Transaction.fromBuffer(nonCanonical),
+      /Non-canonical CompactSize integer/,
+    );
+    assert.throws(
+      () => Transaction.fromBuffer(nonCanonical, true),
+      /Non-canonical CompactSize integer/,
+    );
+
+    const block = new Uint8Array(81 + nonCanonical.length);
+    block[80] = 1;
+    block.set(nonCanonical, 81);
+    assert.throws(
+      () => Block.fromBuffer(block),
+      /Non-canonical CompactSize integer/,
+    );
+  });
+
+  it('rejects truncated CompactSize integers', () => {
+    assert.throws(
+      () => Transaction.fromBuffer(Uint8Array.of(0, 0, 0, 0, 0xfd, 1)),
+      /buffer too small/,
+    );
   });
 
   for (const type of ['p2pkh', 'p2wpkh'] as const) {
@@ -243,6 +280,51 @@ describe('Bitcoin Gold ForkID transactions', () => {
     assert.strictEqual(imported.extractTransaction().ins[0].witness.length, 2);
   });
 
+  it('rejects non-canonical, truncated, and trailing finalized witness data', () => {
+    const payment = payments.p2wpkh({
+      pubkey: keyPair.publicKey,
+      network: networks.bitcoingold,
+    });
+    const funding = makeFundingTransaction(payment.output!);
+    const psbt = new Psbt({ network: networks.bitcoingold });
+    psbt.addInput({
+      hash: funding.getHash(),
+      index: 0,
+      witnessUtxo: { script: payment.output!, value: 100_000n },
+    });
+    psbt.addOutput({ script: payment.output!, value: 90_000n });
+    psbt.signInput(0, keyPair);
+    psbt.finalizeInput(0);
+    const input = psbt.data.inputs[0];
+    const validWitness = input.finalScriptWitness!;
+
+    input.finalScriptWitness = new Uint8Array(validWitness.length + 1);
+    input.finalScriptWitness.set(validWitness);
+    input.finalScriptWitness[validWitness.length] = 0x99;
+    assert.throws(
+      () => psbt.validateSignaturesOfInput(0, validator),
+      /malformed final witness/,
+    );
+
+    input.finalScriptWitness = new Uint8Array(validWitness.length + 2);
+    input.finalScriptWitness.set([0xfd, 0x02, 0x00]);
+    input.finalScriptWitness.set(validWitness.subarray(1), 3);
+    assert.throws(
+      () => psbt.validateSignaturesOfInput(0, validator),
+      /malformed final witness/,
+    );
+
+    input.finalScriptWitness = Uint8Array.from(validWitness);
+    const signatureLength = input.finalScriptWitness[1];
+    const publicKeyLengthOffset = 2 + signatureLength;
+    assert.strictEqual(input.finalScriptWitness[publicKeyLengthOffset], 33);
+    input.finalScriptWitness[publicKeyLengthOffset] = 34;
+    assert.throws(
+      () => psbt.validateSignaturesOfInput(0, validator),
+      /malformed final witness/,
+    );
+  });
+
   for (const wrap of ['p2wsh', 'p2sh-p2wsh'] as const) {
     it(`revalidates imported finalized ${wrap.toUpperCase()} multisig`, () => {
       const multisig = payments.p2ms({
@@ -316,6 +398,41 @@ describe('Bitcoin Gold ForkID transactions', () => {
       true,
     );
   });
+
+  for (const mutation of ['setter', 'in-place'] as const) {
+    it(`reauthenticates serialized non-witness UTXO bytes after ${mutation} mutation`, () => {
+      const payment = payments.p2pkh({
+        pubkey: keyPair.publicKey,
+        network: networks.bitcoingold,
+      });
+      const funding = makeFundingTransaction(payment.output!);
+      const replacement = makeFundingTransaction(payment.output!, 99_000n);
+      const psbt = new Psbt({ network: networks.bitcoingold });
+      psbt.addInput({
+        hash: funding.getHash(),
+        index: 0,
+        nonWitnessUtxo: funding.toBuffer(),
+      });
+      psbt.addOutput({ script: payment.output!, value: 90_000n });
+      psbt.signInput(0, keyPair);
+      assert.strictEqual(psbt.validateSignaturesOfInput(0, validator), true);
+      psbt.finalizeInput(0);
+
+      if (mutation === 'setter') {
+        psbt.data.inputs[0].nonWitnessUtxo = replacement.toBuffer();
+      } else {
+        psbt.data.inputs[0].nonWitnessUtxo!.set(replacement.toBuffer());
+      }
+      assert.throws(
+        () => psbt.validateSignaturesOfInput(0, validator),
+        /Non-witness UTXO hash.*doesn't match/,
+      );
+      assert.throws(
+        () => psbt.extractTransaction(),
+        /Non-witness UTXO hash.*doesn't match/,
+      );
+    });
+  }
 
   for (const wrap of ['p2wsh', 'p2sh-p2wsh', 'p2sh'] as const) {
     it(`rejects extra finalized signatures for ${wrap.toUpperCase()} multisig`, () => {

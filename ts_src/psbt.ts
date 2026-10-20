@@ -1,5 +1,4 @@
 import { Psbt as PsbtBase } from 'bip174';
-import * as varuint from 'varuint-bitcoin';
 import {
   Bip32Derivation,
   KeyValue,
@@ -17,7 +16,7 @@ import {
 } from 'bip174';
 import { checkForInput, checkForOutput } from 'bip174';
 import { fromOutputScript, toOutputScript } from './address.js';
-import { cloneBuffer, reverseBuffer } from './bufferutils.js';
+import { BufferReader, cloneBuffer, reverseBuffer } from './bufferutils.js';
 import { defaultNetwork, Network } from './networks.js';
 import * as payments from './payments/index.js';
 import { tapleafHash } from './payments/bip341.js';
@@ -159,6 +158,7 @@ export class Psbt {
     this.__CACHE = {
       __NON_WITNESS_UTXO_TX_CACHE: [],
       __NON_WITNESS_UTXO_BUF_CACHE: [],
+      __NON_WITNESS_UTXO_PARSED_BUF_CACHE: [],
       __TX_IN_CACHE: {},
       __TX: (this.data.globalMap.unsignedTx as PsbtTransaction).tx,
       __NETWORK: this.opts.network,
@@ -1221,6 +1221,7 @@ export class Psbt {
 interface PsbtCache {
   __NON_WITNESS_UTXO_TX_CACHE: Transaction[];
   __NON_WITNESS_UTXO_BUF_CACHE: Uint8Array[];
+  __NON_WITNESS_UTXO_PARSED_BUF_CACHE: Uint8Array[];
   __TX_IN_CACHE: { [index: string]: number };
   __TX: Transaction;
   __NETWORK: Network;
@@ -2433,31 +2434,11 @@ function getSortedSigs(
 }
 
 function scriptWitnessToWitnessStack(buffer: Uint8Array): Uint8Array[] {
-  let offset = 0;
-
-  function readSlice(n: number): Uint8Array {
-    offset += n;
-    return buffer.slice(offset - n, offset);
-  }
-
-  function readVarInt(): number {
-    const vi = varuint.decode(buffer, offset);
-    offset += varuint.encodingLength(vi.bigintValue);
-    return vi.numberValue!;
-  }
-
-  function readVarSlice(): Uint8Array {
-    return readSlice(readVarInt());
-  }
-
-  function readVector(): Uint8Array[] {
-    const count = readVarInt();
-    const vector: Uint8Array[] = [];
-    for (let i = 0; i < count; i++) vector.push(readVarSlice());
-    return vector;
-  }
-
-  return readVector();
+  const reader = new BufferReader(buffer);
+  const witness = reader.readVector();
+  if (reader.offset !== buffer.length)
+    throw new Error('Witness has unexpected data');
+  return witness;
 }
 
 function sighashTypeToString(sighashType: number): string {
@@ -2487,10 +2468,13 @@ function addNonWitnessTxCache(
   input: PsbtInput,
   inputIndex: number,
 ): void {
-  cache.__NON_WITNESS_UTXO_BUF_CACHE[inputIndex] = input.nonWitnessUtxo!;
+  const serializedUtxo = input.nonWitnessUtxo!;
+  cache.__NON_WITNESS_UTXO_BUF_CACHE[inputIndex] = serializedUtxo;
 
-  const tx = Transaction.fromBuffer(input.nonWitnessUtxo!);
+  const tx = Transaction.fromBuffer(serializedUtxo);
   cache.__NON_WITNESS_UTXO_TX_CACHE[inputIndex] = tx;
+  cache.__NON_WITNESS_UTXO_PARSED_BUF_CACHE[inputIndex] =
+    cloneBuffer(serializedUtxo);
 
   const self = cache;
   const selfIndex = inputIndex;
@@ -2553,8 +2537,16 @@ function nonWitnessUtxoTxFromCache(
   inputIndex: number,
 ): Transaction {
   const c = cache.__NON_WITNESS_UTXO_TX_CACHE;
-  if (!c[inputIndex]) {
-    addNonWitnessTxCache(cache, input, inputIndex);
+  const serializedUtxo = input.nonWitnessUtxo!;
+  const parsedBytes = cache.__NON_WITNESS_UTXO_PARSED_BUF_CACHE[inputIndex];
+  if (
+    !c[inputIndex] ||
+    !parsedBytes ||
+    tools.compare(parsedBytes, serializedUtxo) !== 0
+  ) {
+    c[inputIndex] = Transaction.fromBuffer(serializedUtxo);
+    cache.__NON_WITNESS_UTXO_PARSED_BUF_CACHE[inputIndex] =
+      cloneBuffer(serializedUtxo);
   }
   return c[inputIndex];
 }
