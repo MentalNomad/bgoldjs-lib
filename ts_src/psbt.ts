@@ -90,6 +90,22 @@ const DEFAULT_OPTS: PsbtOpts = {
   maximumFeeRate: 5000, // satoshi per byte
 };
 
+// Core21 amount.h MAX_MONEY. Staying within this range also makes the public
+// number-valued fee-rate conversion exact before division.
+const MAX_BTG_MONEY = 21_000_000n * 100_000_000n;
+function checkBtgMoney(value: bigint, name: string): void {
+  if (typeof value !== 'bigint' || value < 0n || value > MAX_BTG_MONEY)
+    throw new Error(`BTG ${name} is outside the monetary range`);
+}
+function checkBtgOutputs(tx: Transaction): void {
+  let total = 0n;
+  for (const output of tx.outs) {
+    checkBtgMoney(output.value, 'output');
+    total += output.value;
+    checkBtgMoney(total, 'output total');
+  }
+}
+
 /**
  * Psbt class can parse and generate a PSBT binary based off of the BIP174.
  * There are 6 roles that this class fulfills. (Explained in BIP174)
@@ -134,6 +150,8 @@ export class Psbt {
   }
 
   static fromHex(data: string, opts: PsbtOptsOptional = {}): Psbt {
+    if (!/^(?:[0-9a-fA-F]{2})+$/.test(data))
+      throw new Error('Invalid PSBT hex');
     const buffer = tools.fromHex(data);
     return this.fromBuffer(buffer, opts);
   }
@@ -174,6 +192,12 @@ export class Psbt {
       // because it is not BIP174 compliant.
       __UNSAFE_SIGN_NONSEGWIT: false,
     };
+    if (this.opts.network.forkId === Transaction.FORKID_BTG) {
+      checkBtgOutputs(this.__CACHE.__TX);
+      for (const input of this.data.inputs)
+        if (input.witnessUtxo)
+          checkBtgMoney(input.witnessUtxo.value, 'witness UTXO');
+    }
     if (this.data.inputs.length === 0) this.setVersion(2);
 
     // Make data hidden when enumerating
@@ -365,6 +389,16 @@ export class Psbt {
       );
     }
     checkTaprootOutputFields(outputData, outputData, 'addOutput');
+    if (this.opts.network.forkId === Transaction.FORKID_BTG) {
+      checkBtgMoney(outputData.value, 'output');
+      checkBtgMoney(
+        this.__CACHE.__TX.outs.reduce(
+          (total, out) => total + out.value,
+          outputData.value,
+        ),
+        'output total',
+      );
+    }
 
     const c = this.__CACHE;
     this.data.addOutput(outputData);
@@ -522,6 +556,7 @@ export class Psbt {
     // Check key spend first. Increased privacy and reduced block space.
     if (input.tapKeySig) {
       const payment = payments.p2tr({
+        network: this.opts.network,
         output: input.witnessUtxo.script,
         signature: input.tapKeySig,
       });
@@ -1251,7 +1286,16 @@ function checkPsbtFraming(buffer: Uint8Array): void {
       unsigned = Transaction.fromBuffer(value);
   });
   if (!unsigned) throw new Error('Format Error: Missing unsigned transaction');
-  for (let i = 0; i < unsigned.ins.length; i++) map();
+  for (let i = 0; i < unsigned.ins.length; i++)
+    map((key, value) => {
+      if (key.length === 1 && key[0] === 1) {
+        const output = new BufferReader(value);
+        output.readInt64();
+        output.readVarSlice();
+        if (output.offset !== value.length)
+          throw new Error('Unexpected trailing witness UTXO data');
+      }
+    });
   for (let i = 0; i < unsigned.outs.length; i++) map();
   if (reader.offset !== buffer.length)
     throw new Error('Unexpected trailing PSBT data');
@@ -2023,6 +2067,7 @@ function getHashForSig(
     throw new Error(`Unsupported transaction fork id: ${network.forkId}`);
   }
   const isBtg = network.forkId === Transaction.FORKID_BTG;
+  if (isBtg) checkBtgOutputs(unsignedTx);
   const defaultSighashType = isBtg
     ? Transaction.SIGHASH_ALL | Transaction.SIGHASH_FORKID
     : Transaction.SIGHASH_ALL;
@@ -2185,8 +2230,12 @@ function getUtxoForInput(
         `Witness UTXO for input #${inputIndex} doesn't match the non-witness UTXO`,
       );
     }
+    if (cache.__NETWORK.forkId === Transaction.FORKID_BTG)
+      checkBtgMoney(prevout.value, 'prevout');
     return prevout;
   }
+  if (input.witnessUtxo && cache.__NETWORK.forkId === Transaction.FORKID_BTG)
+    checkBtgMoney(input.witnessUtxo.value, 'witness UTXO');
   return input.witnessUtxo;
 }
 
@@ -2599,7 +2648,10 @@ function inputFinalizeGetAmts(
     const prevout = getUtxoForInput(idx, input, cache);
     if (!prevout) throw new Error(`Need a Utxo input item for input #${idx}`);
     inputAmount += prevout.value;
+    if (cache.__NETWORK.forkId === Transaction.FORKID_BTG)
+      checkBtgMoney(inputAmount, 'input total');
   });
+  if (cache.__NETWORK.forkId === Transaction.FORKID_BTG) checkBtgOutputs(tx);
   const outputAmount = (tx.outs as Output[]).reduce(
     (total, o) => total + o.value,
     0n,

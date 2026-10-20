@@ -73,6 +73,47 @@ describe('Strict PSBT framing and isolated extraction', () => {
       psbt.toBuffer(),
     );
   });
+  it('rejects a noncanonical script length inside witnessUtxo values', () => {
+    const raw = Buffer.from(unsigned().toBuffer());
+    const reader = new BufferReader(raw, 5);
+    while (reader.readVarSlice().length !== 0) reader.readVarSlice();
+    while (true) {
+      const keyStart = reader.offset;
+      const key = reader.readVarSlice();
+      assert.ok(key.length > 0, 'witnessUtxo field exists');
+      const value = reader.readVarSlice();
+      if (key.length === 1 && key[0] === 1) {
+        assert.strictEqual(value[8], 22);
+        const nonminimal = Buffer.concat([
+          raw.subarray(0, keyStart),
+          Buffer.from([1, 1, value.length + 2]),
+          value.subarray(0, 8),
+          Buffer.from([0xfd, 22, 0]),
+          value.subarray(9),
+          raw.subarray(reader.offset),
+        ]);
+        assert.throws(
+          () => Psbt.fromBuffer(nonminimal, { network }),
+          /canonical CompactSize/i,
+        );
+        return;
+      }
+    }
+  });
+  it('rejects invalid hex characters and odd suffixes instead of truncating them', () => {
+    const hex = unsigned().toHex();
+    for (const suffix of ['0', 'zz'])
+      assert.throws(
+        () => Psbt.fromHex(hex + suffix, { network }),
+        /Invalid PSBT hex/,
+      );
+    const txHex = new Transaction().toHex();
+    for (const suffix of ['0', 'zz'])
+      assert.throws(
+        () => Transaction.fromHex(txHex + suffix),
+        /Invalid transaction hex/,
+      );
+  });
   it('isolates returned transaction objects and their byte arrays from the PSBT', () => {
     const psbt = unsigned();
     psbt.signInput(0, key);

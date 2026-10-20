@@ -135,6 +135,8 @@ export class Transaction {
   }
 
   static fromHex(hex: string): Transaction {
+    if (!/^(?:[0-9a-fA-F]{2})+$/.test(hex))
+      throw new Error('Invalid transaction hex');
     return Transaction.fromBuffer(tools.fromHex(hex), false);
   }
 
