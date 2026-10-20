@@ -21,6 +21,15 @@ const processFiles = (dir) => {
       updateRequires(cjsPath);
     } else if (filePath.endsWith('.cjs')) {
       updateRequires(filePath);
+    } else if (filePath.endsWith('.d.ts')) {
+      // bip174 ships ESM-interpreted declarations for its dual runtime entry
+      // points. These declaration-only imports must state their resolution
+      // mode when our consumer uses CommonJS under NodeNext (TS 5.5+).
+      const content = fs.readFileSync(filePath, 'utf8').replace(
+        /^import\s+(?:type\s+)?(\{[^}]*\})\s+from\s+(['"]bip174['"]);/gm,
+        'import type $1 from $2 with { "resolution-mode": "import" };',
+      );
+      fs.writeFileSync(filePath, content, 'utf8');
     }
   });
 };

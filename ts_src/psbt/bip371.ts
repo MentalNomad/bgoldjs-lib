@@ -10,6 +10,7 @@ import {
 } from 'bip174';
 
 import { Transaction } from '../transaction.js';
+import { bitcoin } from '../networks.js';
 
 import {
   witnessStackToScriptWitness,
@@ -185,6 +186,9 @@ function getTaprootScripPubkey(
 ): Uint8Array {
   const scriptTree = tapTree && tapTreeFromList(tapTree.leaves);
   const { output } = p2tr({
+    // Pure Bitcoin template validation. The public PSBT/network gates decide
+    // whether Taproot is supported before signing or extraction.
+    network: bitcoin,
     internalPubkey: tapInternalKey,
     scriptTree,
   });
