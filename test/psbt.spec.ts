@@ -28,6 +28,21 @@ import {
 import preFixtures from './fixtures/psbt.json';
 import taprootFixtures from './fixtures/p2tr.json';
 
+// These inherited PSBT vectors describe Bitcoin transactions. Keep their explicit
+// network choice stable as the library's public default changes to Bitcoin Gold.
+const BITCOIN_PSBT_OPTIONS = { network: NETWORKS.bitcoin };
+function newBitcoinPsbt(options: any = {}): Psbt {
+  return new Psbt({ ...BITCOIN_PSBT_OPTIONS, ...options });
+}
+function bitcoinPsbtFromBase64(data: string, options: any = {}): Psbt {
+  return Psbt.fromBase64(data, { ...BITCOIN_PSBT_OPTIONS, ...options });
+}
+function bitcoinPsbtFromHex(data: string, options: any = {}): Psbt {
+  return Psbt.fromHex(data, { ...BITCOIN_PSBT_OPTIONS, ...options });
+}
+function bitcoinPsbtFromBuffer(data: Uint8Array, options: any = {}): Psbt {
+  return Psbt.fromBuffer(data, { ...BITCOIN_PSBT_OPTIONS, ...options });
+}
 const validator = (
   pubkey: Uint8Array,
   msghash: Uint8Array,
@@ -122,7 +137,7 @@ describe(`Psbt`, () => {
     fixtures.bip174.invalid.forEach(f => {
       it(`Invalid: ${f.description}`, () => {
         assert.throws(() => {
-          Psbt.fromBase64(f.psbt);
+          bitcoinPsbtFromBase64(f.psbt);
         }, new RegExp(f.errorMessage));
       });
     });
@@ -130,7 +145,7 @@ describe(`Psbt`, () => {
     fixtures.bip174.valid.forEach(f => {
       it(`Valid: ${f.description}`, () => {
         assert.doesNotThrow(() => {
-          Psbt.fromBase64(f.psbt);
+          bitcoinPsbtFromBase64(f.psbt);
         });
       });
     });
@@ -138,7 +153,7 @@ describe(`Psbt`, () => {
     fixtures.bip174.failSignChecks.forEach(f => {
       const keyPair = ECPair.makeRandom({ rng });
       it(`Fails Signer checks: ${f.description}`, () => {
-        const psbt = Psbt.fromBase64(f.psbt);
+        const psbt = bitcoinPsbtFromBase64(f.psbt);
         assert.throws(() => {
           psbt.signInput(f.inputToCheck, keyPair);
         }, new RegExp(f.errorMessage));
@@ -147,7 +162,7 @@ describe(`Psbt`, () => {
 
     fixtures.bip174.creator.forEach(f => {
       it('Creates expected PSBT', () => {
-        const psbt = new Psbt();
+        const psbt = newBitcoinPsbt();
         for (const input of f.inputs) {
           psbt.addInput(input);
         }
@@ -164,7 +179,7 @@ describe(`Psbt`, () => {
         if (f.isTaproot) {
           initEccLib(ecc);
         }
-        const psbt = Psbt.fromBase64(f.psbt);
+        const psbt = bitcoinPsbtFromBase64(f.psbt);
 
         for (const inputOrOutput of ['input', 'output']) {
           const fixtureData = (f as any)[`${inputOrOutput}Data`];
@@ -183,7 +198,7 @@ describe(`Psbt`, () => {
     fixtures.bip174.signer.forEach(f => {
       it('Signs PSBT to the expected result', () => {
         if (f.isTaproot) initEccLib(ecc);
-        const psbt = Psbt.fromBase64(f.psbt);
+        const psbt = bitcoinPsbtFromBase64(f.psbt);
 
         // eslint-disable-next-line @typescript-eslint/ban-ts-comment
         // @ts-ignore // cannot find tapLeafHashToSign
@@ -204,7 +219,7 @@ describe(`Psbt`, () => {
 
     fixtures.bip174.combiner.forEach(f => {
       it('Combines two PSBTs to the expected result', () => {
-        const psbts = f.psbts.map(psbt => Psbt.fromBase64(psbt));
+        const psbts = f.psbts.map(psbt => bitcoinPsbtFromBase64(psbt));
 
         psbts[0].combine(psbts[1]);
 
@@ -212,14 +227,14 @@ describe(`Psbt`, () => {
         // That means this test will fail:
         // assert.strictEqual(psbts[0].toBase64(), f.result)
         // However, if we compare the actual PSBT properties we can see they are logically identical:
-        assert.deepStrictEqual(psbts[0], Psbt.fromBase64(f.result));
+        assert.deepStrictEqual(psbts[0], bitcoinPsbtFromBase64(f.result));
       });
     });
 
     fixtures.bip174.finalizer.forEach(f => {
       it('Finalizes inputs and gives the expected PSBT', () => {
         if (f.isTaproot) initEccLib(ecc);
-        const psbt = Psbt.fromBase64(f.psbt);
+        const psbt = bitcoinPsbtFromBase64(f.psbt);
 
         psbt.finalizeAllInputs();
 
@@ -229,35 +244,35 @@ describe(`Psbt`, () => {
 
     fixtures.bip174.extractor.forEach(f => {
       it('Extracts the expected transaction from a PSBT', () => {
-        const psbt1 = Psbt.fromBase64(f.psbt);
+        const psbt1 = bitcoinPsbtFromBase64(f.psbt);
         const transaction1 = psbt1.extractTransaction(true).toHex();
 
-        const psbt2 = Psbt.fromBase64(f.psbt);
+        const psbt2 = bitcoinPsbtFromBase64(f.psbt);
         const transaction2 = psbt2.extractTransaction().toHex();
 
         assert.strictEqual(transaction1, transaction2);
         assert.strictEqual(transaction1, f.transaction);
 
-        const psbt3 = Psbt.fromBase64(f.psbt);
+        const psbt3 = bitcoinPsbtFromBase64(f.psbt);
         delete psbt3.data.inputs[0].finalScriptSig;
         delete psbt3.data.inputs[0].finalScriptWitness;
         assert.throws(() => {
           psbt3.extractTransaction();
         }, new RegExp('Not finalized'));
 
-        const psbt4 = Psbt.fromBase64(f.psbt);
+        const psbt4 = bitcoinPsbtFromBase64(f.psbt);
         psbt4.setMaximumFeeRate(1);
         assert.throws(() => {
           psbt4.extractTransaction();
         }, new RegExp('Warning: You are paying around [\\d.]+ in fees'));
 
-        const psbt5 = Psbt.fromBase64(f.psbt);
+        const psbt5 = bitcoinPsbtFromBase64(f.psbt);
         psbt5.extractTransaction(true);
         const fr1 = psbt5.getFeeRate();
         const fr2 = psbt5.getFeeRate();
         assert.strictEqual(fr1, fr2);
 
-        const psbt6 = Psbt.fromBase64(f.psbt);
+        const psbt6 = bitcoinPsbtFromBase64(f.psbt);
         const f1 = psbt6.getFee();
         const f2 = psbt6.getFee();
         assert.strictEqual(f1, f2);
@@ -270,7 +285,7 @@ describe(`Psbt`, () => {
       it(f.description, async () => {
         if (f.isTaproot) initEccLib(ecc);
         if (f.shouldSign) {
-          const psbtThatShouldsign = Psbt.fromBase64(f.shouldSign.psbt);
+          const psbtThatShouldsign = bitcoinPsbtFromBase64(f.shouldSign.psbt);
           await assert.doesNotReject(async () => {
             await psbtThatShouldsign.signInputAsync(
               f.shouldSign.inputToCheck,
@@ -296,7 +311,7 @@ describe(`Psbt`, () => {
         }
 
         if (f.shouldThrow) {
-          const psbtThatShouldThrow = Psbt.fromBase64(f.shouldThrow.psbt);
+          const psbtThatShouldThrow = bitcoinPsbtFromBase64(f.shouldThrow.psbt);
           await assert.rejects(async () => {
             await psbtThatShouldThrow.signInputAsync(
               f.shouldThrow.inputToCheck,
@@ -326,7 +341,7 @@ describe(`Psbt`, () => {
       it(f.description, () => {
         if (f.isTaproot) initEccLib(ecc);
         if (f.shouldSign) {
-          const psbtThatShouldsign = Psbt.fromBase64(f.shouldSign.psbt);
+          const psbtThatShouldsign = bitcoinPsbtFromBase64(f.shouldSign.psbt);
           assert.doesNotThrow(() => {
             psbtThatShouldsign.signInput(
               f.shouldSign.inputToCheck,
@@ -337,7 +352,7 @@ describe(`Psbt`, () => {
         }
 
         if (f.shouldThrow) {
-          const psbtThatShouldThrow = Psbt.fromBase64(f.shouldThrow.psbt);
+          const psbtThatShouldThrow = bitcoinPsbtFromBase64(f.shouldThrow.psbt);
           assert.throws(() => {
             psbtThatShouldThrow.signInput(
               f.shouldThrow.inputToCheck,
@@ -359,7 +374,7 @@ describe(`Psbt`, () => {
       it(f.description, async () => {
         if (f.isTaproot) initEccLib(ecc);
         if (f.shouldSign) {
-          const psbtThatShouldsign = Psbt.fromBase64(f.shouldSign.psbt);
+          const psbtThatShouldsign = bitcoinPsbtFromBase64(f.shouldSign.psbt);
           await assert.doesNotReject(async () => {
             await psbtThatShouldsign.signAllInputsAsync(
               ECPair.fromWIF(f.shouldSign.WIF),
@@ -369,7 +384,7 @@ describe(`Psbt`, () => {
         }
 
         if (f.shouldThrow) {
-          const psbtThatShouldThrow = Psbt.fromBase64(f.shouldThrow.psbt);
+          const psbtThatShouldThrow = bitcoinPsbtFromBase64(f.shouldThrow.psbt);
           await assert.rejects(async () => {
             await psbtThatShouldThrow.signAllInputsAsync(
               ECPair.fromWIF(f.shouldThrow.WIF),
@@ -390,7 +405,7 @@ describe(`Psbt`, () => {
       it(f.description, () => {
         if (f.isTaproot) initEccLib(ecc);
         if (f.shouldSign) {
-          const psbtThatShouldsign = Psbt.fromBase64(f.shouldSign.psbt);
+          const psbtThatShouldsign = bitcoinPsbtFromBase64(f.shouldSign.psbt);
           assert.doesNotThrow(() => {
             psbtThatShouldsign.signAllInputs(
               ECPair.fromWIF(f.shouldSign.WIF),
@@ -400,7 +415,7 @@ describe(`Psbt`, () => {
         }
 
         if (f.shouldThrow) {
-          const psbtThatShouldThrow = Psbt.fromBase64(f.shouldThrow.psbt);
+          const psbtThatShouldThrow = bitcoinPsbtFromBase64(f.shouldThrow.psbt);
           assert.throws(() => {
             psbtThatShouldThrow.signAllInputs(
               ECPair.fromWIF(f.shouldThrow.WIF),
@@ -419,7 +434,7 @@ describe(`Psbt`, () => {
     fixtures.signInputHD.checks.forEach(f => {
       it(f.description, async () => {
         if (f.shouldSign) {
-          const psbtThatShouldsign = Psbt.fromBase64(f.shouldSign.psbt);
+          const psbtThatShouldsign = bitcoinPsbtFromBase64(f.shouldSign.psbt);
           await assert.doesNotReject(async () => {
             await psbtThatShouldsign.signInputHDAsync(
               f.shouldSign.inputToCheck,
@@ -430,7 +445,7 @@ describe(`Psbt`, () => {
         }
 
         if (f.shouldThrow) {
-          const psbtThatShouldThrow = Psbt.fromBase64(f.shouldThrow.psbt);
+          const psbtThatShouldThrow = bitcoinPsbtFromBase64(f.shouldThrow.psbt);
           await assert.rejects(async () => {
             await psbtThatShouldThrow.signInputHDAsync(
               f.shouldThrow.inputToCheck,
@@ -452,7 +467,7 @@ describe(`Psbt`, () => {
     fixtures.signInputHD.checks.forEach(f => {
       it(f.description, () => {
         if (f.shouldSign) {
-          const psbtThatShouldsign = Psbt.fromBase64(f.shouldSign.psbt);
+          const psbtThatShouldsign = bitcoinPsbtFromBase64(f.shouldSign.psbt);
           assert.doesNotThrow(() => {
             psbtThatShouldsign.signInputHD(
               f.shouldSign.inputToCheck,
@@ -463,7 +478,7 @@ describe(`Psbt`, () => {
         }
 
         if (f.shouldThrow) {
-          const psbtThatShouldThrow = Psbt.fromBase64(f.shouldThrow.psbt);
+          const psbtThatShouldThrow = bitcoinPsbtFromBase64(f.shouldThrow.psbt);
           assert.throws(() => {
             psbtThatShouldThrow.signInputHD(
               f.shouldThrow.inputToCheck,
@@ -485,7 +500,7 @@ describe(`Psbt`, () => {
     fixtures.signInputHD.checks.forEach(f => {
       it(f.description, async () => {
         if (f.shouldSign) {
-          const psbtThatShouldsign = Psbt.fromBase64(f.shouldSign.psbt);
+          const psbtThatShouldsign = bitcoinPsbtFromBase64(f.shouldSign.psbt);
           await assert.doesNotReject(async () => {
             await psbtThatShouldsign.signAllInputsHDAsync(
               bip32.fromBase58(f.shouldSign.xprv),
@@ -495,7 +510,7 @@ describe(`Psbt`, () => {
         }
 
         if (f.shouldThrow) {
-          const psbtThatShouldThrow = Psbt.fromBase64(f.shouldThrow.psbt);
+          const psbtThatShouldThrow = bitcoinPsbtFromBase64(f.shouldThrow.psbt);
           await assert.rejects(async () => {
             await psbtThatShouldThrow.signAllInputsHDAsync(
               bip32.fromBase58(f.shouldThrow.xprv),
@@ -514,7 +529,7 @@ describe(`Psbt`, () => {
     fixtures.signInputHD.checks.forEach(f => {
       it(f.description, () => {
         if (f.shouldSign) {
-          const psbtThatShouldsign = Psbt.fromBase64(f.shouldSign.psbt);
+          const psbtThatShouldsign = bitcoinPsbtFromBase64(f.shouldSign.psbt);
           assert.doesNotThrow(() => {
             psbtThatShouldsign.signAllInputsHD(
               bip32.fromBase58(f.shouldSign.xprv),
@@ -524,7 +539,7 @@ describe(`Psbt`, () => {
         }
 
         if (f.shouldThrow) {
-          const psbtThatShouldThrow = Psbt.fromBase64(f.shouldThrow.psbt);
+          const psbtThatShouldThrow = bitcoinPsbtFromBase64(f.shouldThrow.psbt);
           assert.throws(() => {
             psbtThatShouldThrow.signAllInputsHD(
               bip32.fromBase58(f.shouldThrow.xprv),
@@ -542,7 +557,7 @@ describe(`Psbt`, () => {
   describe('finalizeInput', () => {
     it(`Finalizes tapleaf by hash`, () => {
       const f = fixtures.finalizeInput.finalizeTapleafByHash;
-      const psbt = Psbt.fromBase64(f.psbt);
+      const psbt = bitcoinPsbtFromBase64(f.psbt);
 
       psbt.finalizeTaprootInput(f.index, Buffer.from(f.leafHash, 'hex'));
 
@@ -551,7 +566,7 @@ describe(`Psbt`, () => {
 
     it(`fails if tapleaf hash not found`, () => {
       const f = fixtures.finalizeInput.finalizeTapleafByHash;
-      const psbt = Psbt.fromBase64(f.psbt);
+      const psbt = bitcoinPsbtFromBase64(f.psbt);
 
       assert.throws(() => {
         psbt.finalizeTaprootInput(
@@ -562,7 +577,7 @@ describe(`Psbt`, () => {
     });
 
     it(`fails if trying to finalzie non-taproot input`, () => {
-      const psbt = new Psbt();
+      const psbt = newBitcoinPsbt();
       psbt.addInput({
         hash: '0000000000000000000000000000000000000000000000000000000000000000',
         index: 0,
@@ -577,7 +592,7 @@ describe(`Psbt`, () => {
   describe('finalizeAllInputs', () => {
     fixtures.finalizeAllInputs.forEach(f => {
       it(`Finalizes inputs of type "${f.type}"`, () => {
-        const psbt = Psbt.fromBase64(f.psbt);
+        const psbt = bitcoinPsbtFromBase64(f.psbt);
 
         psbt.finalizeAllInputs();
 
@@ -585,7 +600,7 @@ describe(`Psbt`, () => {
       });
     });
     it('fails if no script found', () => {
-      const psbt = new Psbt();
+      const psbt = newBitcoinPsbt();
       psbt.addInput({
         hash: '0000000000000000000000000000000000000000000000000000000000000000',
         index: 0,
@@ -608,7 +623,7 @@ describe(`Psbt`, () => {
   describe('addInput', () => {
     fixtures.addInput.checks.forEach(f => {
       it(f.description, () => {
-        const psbt = new Psbt();
+        const psbt = newBitcoinPsbt();
 
         if (f.exception) {
           assert.throws(() => {
@@ -635,7 +650,7 @@ describe(`Psbt`, () => {
   describe('updateInput', () => {
     fixtures.updateInput.checks.forEach(f => {
       it(f.description, () => {
-        const psbt = Psbt.fromBase64(f.psbt);
+        const psbt = bitcoinPsbtFromBase64(f.psbt);
 
         if (f.exception) {
           assert.throws(() => {
@@ -650,7 +665,7 @@ describe(`Psbt`, () => {
     fixtures.addOutput.checks.forEach(f => {
       it(f.description, () => {
         if (f.isTaproot) initEccLib(ecc);
-        const psbt = f.psbt ? Psbt.fromBase64(f.psbt) : new Psbt();
+        const psbt = f.psbt ? bitcoinPsbtFromBase64(f.psbt) : newBitcoinPsbt();
 
         if (f.exception) {
           assert.throws(() => {
@@ -676,7 +691,7 @@ describe(`Psbt`, () => {
 
   describe('setVersion', () => {
     it('Sets the version value of the unsigned transaction', () => {
-      const psbt = new Psbt();
+      const psbt = newBitcoinPsbt();
 
       assert.strictEqual(psbt.extractTransaction().version, 2);
       psbt.setVersion(1);
@@ -686,7 +701,7 @@ describe(`Psbt`, () => {
 
   describe('setLocktime', () => {
     it('Sets the nLockTime value of the unsigned transaction', () => {
-      const psbt = new Psbt();
+      const psbt = newBitcoinPsbt();
 
       assert.strictEqual(psbt.extractTransaction().locktime, 0);
       psbt.setLocktime(1);
@@ -696,7 +711,7 @@ describe(`Psbt`, () => {
 
   describe('setInputSequence', () => {
     it('Sets the sequence number for a given input', () => {
-      const psbt = new Psbt();
+      const psbt = newBitcoinPsbt();
       psbt.addInput({
         hash: '0000000000000000000000000000000000000000000000000000000000000000',
         index: 0,
@@ -709,7 +724,7 @@ describe(`Psbt`, () => {
     });
 
     it('throws if input index is too high', () => {
-      const psbt = new Psbt();
+      const psbt = newBitcoinPsbt();
       psbt.addInput({
         hash: '0000000000000000000000000000000000000000000000000000000000000000',
         index: 0,
@@ -727,18 +742,22 @@ describe(`Psbt`, () => {
     const p2wpkhPub = (pubkey: Uint8Array): Uint8Array =>
       payments.p2wpkh({
         pubkey,
+        network: NETWORKS.bitcoin,
       }).output!;
     const p2pkhPub = (pubkey: Uint8Array): Uint8Array =>
       payments.p2pkh({
         pubkey,
+        network: NETWORKS.bitcoin,
       }).output!;
     const p2shOut = (output: Uint8Array): Uint8Array =>
       payments.p2sh({
         redeem: { output },
+        network: NETWORKS.bitcoin,
       }).output!;
     const p2wshOut = (output: Uint8Array): Uint8Array =>
       payments.p2wsh({
         redeem: { output },
+        network: NETWORKS.bitcoin,
       }).output!;
     const p2shp2wshOut = (output: Uint8Array): Uint8Array =>
       p2shOut(p2wshOut(output));
@@ -752,7 +771,7 @@ describe(`Psbt`, () => {
       expectedType,
       finalize,
     }: any): void {
-      const psbt = new Psbt();
+      const psbt = newBitcoinPsbt();
       psbt
         .addInput({
           hash: '0000000000000000000000000000000000000000000000000000000000000000',
@@ -825,7 +844,7 @@ describe(`Psbt`, () => {
       const root = bip32.fromSeed(crypto.randomBytes(32));
       const root2 = bip32.fromSeed(crypto.randomBytes(32));
       const path = "m/0'/0";
-      const psbt = new Psbt();
+      const psbt = newBitcoinPsbt();
       psbt.addInput({
         hash: '0000000000000000000000000000000000000000000000000000000000000000',
         index: 0,
@@ -844,7 +863,7 @@ describe(`Psbt`, () => {
 
   describe('inputHasPubkey', () => {
     it('should throw', () => {
-      const psbt = new Psbt();
+      const psbt = newBitcoinPsbt();
       psbt.addInput({
         hash: '0000000000000000000000000000000000000000000000000000000000000000',
         index: 0,
@@ -859,6 +878,7 @@ describe(`Psbt`, () => {
           value: 1337n,
           script: payments.p2sh({
             redeem: { output: Buffer.from([0x51]) },
+            network: NETWORKS.bitcoin,
           }).output!,
         },
       });
@@ -874,6 +894,7 @@ describe(`Psbt`, () => {
           value: 1337n,
           script: payments.p2wsh({
             redeem: { output: Buffer.from([0x51]) },
+            network: NETWORKS.bitcoin,
           }).output!,
         },
       });
@@ -890,11 +911,14 @@ describe(`Psbt`, () => {
           script: payments.p2sh({
             redeem: payments.p2wsh({
               redeem: { output: Buffer.from([0x51]) },
+              network: NETWORKS.bitcoin,
             }),
+            network: NETWORKS.bitcoin,
           }).output!,
         },
         redeemScript: payments.p2wsh({
           redeem: { output: Buffer.from([0x51]) },
+          network: NETWORKS.bitcoin,
         }).output!,
       });
 
@@ -917,7 +941,7 @@ describe(`Psbt`, () => {
       const root = bip32.fromSeed(crypto.randomBytes(32));
       const root2 = bip32.fromSeed(crypto.randomBytes(32));
       const path = "m/0'/0";
-      const psbt = new Psbt();
+      const psbt = newBitcoinPsbt();
       psbt
         .addInput({
           hash: '0000000000000000000000000000000000000000000000000000000000000000',
@@ -944,7 +968,7 @@ describe(`Psbt`, () => {
 
   describe('outputHasPubkey', () => {
     it('should throw', () => {
-      const psbt = new Psbt();
+      const psbt = newBitcoinPsbt();
       psbt
         .addInput({
           hash: '0000000000000000000000000000000000000000000000000000000000000000',
@@ -953,6 +977,7 @@ describe(`Psbt`, () => {
         .addOutput({
           script: payments.p2sh({
             redeem: { output: Buffer.from([0x51]) },
+            network: NETWORKS.bitcoin,
           }).output!,
           value: 1337n,
         });
@@ -963,6 +988,7 @@ describe(`Psbt`, () => {
 
       (psbt as any).__CACHE.__TX.outs[0].script = payments.p2wsh({
         redeem: { output: Buffer.from([0x51]) },
+        network: NETWORKS.bitcoin,
       }).output!;
 
       assert.throws(() => {
@@ -972,12 +998,15 @@ describe(`Psbt`, () => {
       (psbt as any).__CACHE.__TX.outs[0].script = payments.p2sh({
         redeem: payments.p2wsh({
           redeem: { output: Buffer.from([0x51]) },
+          network: NETWORKS.bitcoin,
         }),
+        network: NETWORKS.bitcoin,
       }).output!;
 
       psbt.updateOutput(0, {
         redeemScript: payments.p2wsh({
           redeem: { output: Buffer.from([0x51]) },
+          network: NETWORKS.bitcoin,
         }).output!,
       });
 
@@ -998,6 +1027,7 @@ describe(`Psbt`, () => {
       psbt.updateOutput(0, {
         redeemScript: payments.p2wsh({
           redeem: { output: Buffer.from([0x51]) },
+          network: NETWORKS.bitcoin,
         }).output!,
       });
 
@@ -1010,8 +1040,8 @@ describe(`Psbt`, () => {
   describe('clone', () => {
     it('Should clone a psbt exactly with no reference', () => {
       const f = fixtures.clone;
-      const psbt = Psbt.fromBase64(f.psbt);
-      const notAClone = Object.assign(new Psbt(), psbt); // references still active
+      const psbt = bitcoinPsbtFromBase64(f.psbt);
+      const notAClone = Object.assign(newBitcoinPsbt(), psbt); // references still active
       const clone = psbt.clone();
 
       assert.strictEqual(psbt.validateSignaturesOfAllInputs(validator), true);
@@ -1028,7 +1058,7 @@ describe(`Psbt`, () => {
 
   describe('setMaximumFeeRate', () => {
     it('Sets the maximumFeeRate value', () => {
-      const psbt = new Psbt();
+      const psbt = newBitcoinPsbt();
 
       assert.strictEqual((psbt as any).opts.maximumFeeRate, 5000);
       psbt.setMaximumFeeRate(6000);
@@ -1039,7 +1069,7 @@ describe(`Psbt`, () => {
   describe('validateSignaturesOfInput', () => {
     const f = fixtures.validateSignaturesOfInput;
     it('Correctly validates a signature', () => {
-      const psbt = Psbt.fromBase64(f.psbt);
+      const psbt = bitcoinPsbtFromBase64(f.psbt);
 
       assert.strictEqual(
         psbt.validateSignaturesOfInput(f.index, validator),
@@ -1051,7 +1081,7 @@ describe(`Psbt`, () => {
     });
 
     it('Correctly validates a signature against a pubkey', () => {
-      const psbt = Psbt.fromBase64(f.psbt);
+      const psbt = bitcoinPsbtFromBase64(f.psbt);
       assert.strictEqual(
         psbt.validateSignaturesOfInput(f.index, validator, f.pubkey as any),
         true,
@@ -1070,7 +1100,7 @@ describe(`Psbt`, () => {
     const f = fixtures.validateSignaturesOfTapKeyInput;
     it('Correctly validates all signatures', () => {
       initEccLib(ecc);
-      const psbt = Psbt.fromBase64(f.psbt);
+      const psbt = bitcoinPsbtFromBase64(f.psbt);
       assert.strictEqual(
         psbt.validateSignaturesOfInput(f.index, schnorrValidator),
         true,
@@ -1079,7 +1109,7 @@ describe(`Psbt`, () => {
 
     it('Correctly validates a signature against a pubkey', () => {
       initEccLib(ecc);
-      const psbt = Psbt.fromBase64(f.psbt);
+      const psbt = bitcoinPsbtFromBase64(f.psbt);
       assert.strictEqual(
         psbt.validateSignaturesOfInput(
           f.index,
@@ -1102,7 +1132,7 @@ describe(`Psbt`, () => {
     const f = fixtures.validateSignaturesOfTapScriptInput;
     it('Correctly validates all signatures', () => {
       initEccLib(ecc);
-      const psbt = Psbt.fromBase64(f.psbt);
+      const psbt = bitcoinPsbtFromBase64(f.psbt);
       assert.strictEqual(
         psbt.validateSignaturesOfInput(f.index, schnorrValidator),
         true,
@@ -1111,7 +1141,7 @@ describe(`Psbt`, () => {
 
     it('Correctly validates a signature against a pubkey', () => {
       initEccLib(ecc);
-      const psbt = Psbt.fromBase64(f.psbt);
+      const psbt = bitcoinPsbtFromBase64(f.psbt);
       assert.strictEqual(
         psbt.validateSignaturesOfInput(
           f.index,
@@ -1198,7 +1228,7 @@ describe(`Psbt`, () => {
   describe('getFeeRate', () => {
     it('Throws error if called before inputs are finalized', () => {
       const f = fixtures.getFeeRate;
-      const psbt = Psbt.fromBase64(f.psbt);
+      const psbt = bitcoinPsbtFromBase64(f.psbt);
 
       assert.throws(() => {
         psbt.getFeeRate();
@@ -1216,7 +1246,7 @@ describe(`Psbt`, () => {
     const alice = ECPair.fromWIF(
       'L2uPYXe17xSTqbCjZvL2DsyXPCbXspvcu5mHLDYUgzdUbZGSKrSr',
     );
-    const psbt = new Psbt();
+    const psbt = newBitcoinPsbt();
     psbt.addInput({
       hash: '7d067b4a697a09d2c3cff7d4d9506c9955e93bff41bf82d439da7d030382bc3e',
       index: 0,
@@ -1259,7 +1289,7 @@ describe(`Psbt`, () => {
 
   describe('Method return types', () => {
     it('fromBuffer returns Psbt type (not base class)', () => {
-      const psbt = Psbt.fromBuffer(
+      const psbt = bitcoinPsbtFromBuffer(
         Buffer.from(
           '70736274ff01000a01000000000000000000000000',
           'hex', // cHNidP8BAAoBAAAAAAAAAAAAAAAA
@@ -1269,12 +1299,14 @@ describe(`Psbt`, () => {
       assert.ok((psbt as any).__CACHE.__TX);
     });
     it('fromBase64 returns Psbt type (not base class)', () => {
-      const psbt = Psbt.fromBase64('cHNidP8BAAoBAAAAAAAAAAAAAAAA');
+      const psbt = bitcoinPsbtFromBase64('cHNidP8BAAoBAAAAAAAAAAAAAAAA');
       assert.strictEqual(psbt instanceof Psbt, true);
       assert.ok((psbt as any).__CACHE.__TX);
     });
     it('fromHex returns Psbt type (not base class)', () => {
-      const psbt = Psbt.fromHex('70736274ff01000a01000000000000000000000000');
+      const psbt = bitcoinPsbtFromHex(
+        '70736274ff01000a01000000000000000000000000',
+      );
       assert.strictEqual(psbt instanceof Psbt, true);
       assert.ok((psbt as any).__CACHE.__TX);
     });
@@ -1283,7 +1315,7 @@ describe(`Psbt`, () => {
   describe('Cache', () => {
     it('non-witness UTXOs are cached', () => {
       const f = fixtures.cache.nonWitnessUtxo;
-      const psbt = Psbt.fromBase64(f.psbt);
+      const psbt = bitcoinPsbtFromBase64(f.psbt);
       const index = f.inputIndex;
 
       // Cache is empty
@@ -1318,7 +1350,7 @@ describe(`Psbt`, () => {
 
   describe('Transaction properties', () => {
     it('.version is exposed and is settable', () => {
-      const psbt = new Psbt();
+      const psbt = newBitcoinPsbt();
 
       assert.strictEqual(psbt.version, 2);
       assert.strictEqual(psbt.version, (psbt as any).__CACHE.__TX.version);
@@ -1329,7 +1361,7 @@ describe(`Psbt`, () => {
     });
 
     it('.locktime is exposed and is settable', () => {
-      const psbt = new Psbt();
+      const psbt = newBitcoinPsbt();
 
       assert.strictEqual(psbt.locktime, 0);
       assert.strictEqual(psbt.locktime, (psbt as any).__CACHE.__TX.locktime);
@@ -1340,7 +1372,7 @@ describe(`Psbt`, () => {
     });
 
     it('.txInputs is exposed as a readonly clone', () => {
-      const psbt = new Psbt();
+      const psbt = newBitcoinPsbt();
       const hash = Buffer.alloc(32);
       const index = 0;
       psbt.addInput({ hash, index });
@@ -1362,7 +1394,7 @@ describe(`Psbt`, () => {
     });
 
     it('.txOutputs is exposed as a readonly clone', () => {
-      const psbt = new Psbt();
+      const psbt = newBitcoinPsbt();
       const address = '1LukeQU5jwebXbMLDVydeH4vFSobRV9rkj';
       const value = 100000n;
       psbt.addOutput({ address, value });

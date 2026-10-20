@@ -128,8 +128,11 @@ export function equate(a: any, b: any, args?: any): void {
 
 export function preform(x: any): any {
   x = Object.assign({}, x);
+  const network = x.network;
 
-  if (x.network) x.network = (BNETWORKS as any)[x.network];
+  // These inherited payment vectors predate Bitcoin Gold and assume Bitcoin
+  // whenever a fixture omits its network. An explicit redeem network remains
+  // the outer payment's network when the fixture tests network inheritance.
   if (typeof x.inputHex === 'string') {
     x.input = Buffer.from(x.inputHex, 'hex');
     delete x.inputHex;
@@ -160,9 +163,14 @@ export function preform(x: any): any {
       x.redeem.output = asmToBuffer(x.redeem.output);
     if (Array.isArray(x.redeem.witness))
       x.redeem.witness = x.redeem.witness.map(fromHex);
-    if (x.redeem.network)
-      x.redeem.network = (BNETWORKS as any)[x.redeem.network];
+    x.redeem.network = x.redeem.network
+      ? (BNETWORKS as any)[x.redeem.network]
+      : (BNETWORKS as any).bitcoin;
   }
+
+  x.network = network
+    ? (BNETWORKS as any)[network]
+    : x.redeem?.network || (BNETWORKS as any).bitcoin;
 
   if (x.scriptTree) x.scriptTree = convertScriptTree(x.scriptTree);
   return x;

@@ -87,7 +87,7 @@ describe('address', () => {
         const script = bscript.fromASM(f.script);
 
         assert.throws(() => {
-          baddress.fromOutputScript(script, undefined);
+          baddress.fromOutputScript(script, networks.bitcoin);
         }, new RegExp(f.exception));
       });
     });
@@ -149,7 +149,10 @@ describe('address', () => {
       it('throws when ' + (f.exception || f.paymentException), () => {
         const exception = f.paymentException || `${f.address} ${f.exception}`;
         assert.throws(() => {
-          baddress.toOutputScript(f.address, f.network as any);
+          baddress.toOutputScript(
+            f.address,
+            f.network ? NETWORKS[f.network] : networks.bitcoin,
+          );
         }, new RegExp(exception));
       });
     });

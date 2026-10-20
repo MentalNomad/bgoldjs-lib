@@ -4,7 +4,7 @@ import { describe, it, before, beforeEach } from 'mocha';
 import { PaymentCreator } from 'bitcoinjs-lib';
 import * as u from './payments.utils.js';
 import { initEccLib } from 'bitcoinjs-lib';
-import { payments } from 'bitcoinjs-lib';
+import { networks as NETWORKS, payments } from 'bitcoinjs-lib';
 const {
   embed: p2data,
   p2ms,
@@ -25,7 +25,7 @@ import p2wpkhFixtures from './fixtures/p2wpkh.json';
 import p2wshFixtures from './fixtures/p2wsh.json';
 import p2trFixtures from './fixtures/p2tr.json';
 
-let testSuite: {
+const testSuite: {
   paymentName: string;
   fixtures: { valid: any[]; invalid: any[]; dynamic?: any };
   payment: PaymentCreator;
@@ -114,8 +114,11 @@ testSuite.forEach(p => {
     if (p.paymentName === 'p2sh') {
       it('properly assembles nested p2wsh with names', () => {
         const actual = p.payment({
+          network: NETWORKS.bitcoin,
           redeem: p2wsh({
+            network: NETWORKS.bitcoin,
             redeem: p2pk({
+              network: NETWORKS.bitcoin,
               pubkey: Buffer.from(
                 '03e15819590382a9dd878f01e2f0cbce541564eb415e43b440472d883ecd283058',
                 'hex',
@@ -152,7 +155,7 @@ testSuite.forEach(p => {
         dependencies.forEach((dependency: any) => {
           if (!Array.isArray(dependency)) dependency = [dependency];
 
-          const args = {};
+          const args: any = { network: detail.network };
           dependency.forEach((d: any) => {
             u.from(d, detail, args);
           });
