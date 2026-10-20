@@ -3,6 +3,7 @@
   "compilerOptions": {
     "outDir": "src/esm",
     "resolveJsonModule": true,
+    "declaration": true,
     "module": "ESNext",
   },
 }

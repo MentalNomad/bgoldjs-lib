@@ -29,6 +29,10 @@ async function rpc(method, ...params) {
   return body.result;
 }
 const records = { started: new Date().toISOString(), cases: [], negatives: [], independent: [] };
+const evidencePath = process.env.BGOLD_CORE_EVIDENCE || path.resolve(__dirname, '../../logs/btg-core-acceptance.json');
+function saveEvidence() {
+  fs.writeFileSync(evidencePath, JSON.stringify(records, null, 2) + '\n');
+}
 const keys = [0x11, 0x22].map(n => ECPair.fromPrivateKey(new Uint8Array(32).fill(n), { network }));
 const pubkeys = keys.map(key => key.publicKey);
 const p = sdk.payments;
@@ -201,6 +205,7 @@ async function run() {
     const blockhash = (await rpc('generatetoaddress', 1, miner.address))[0];
     assert.ok((await rpc('getrawtransaction', broadcast.getId(), true, blockhash)).confirmations >= 1);
     records.cases.push({ form: f.kind, confirmed: broadcast.getId(), blockhash });
+    saveEvidence();
     console.log(`Core accepted six protected modes and confirmed ${f.kind}`);
   }
   const mixedSigned = sign(makePsbt(mixed, 0x41), mixed, 0x41);
@@ -221,8 +226,11 @@ async function run() {
   }
   records.tip = await rpc('getblockchaininfo');
   records.finished = new Date().toISOString();
-  const output = process.env.BGOLD_CORE_EVIDENCE || path.resolve(__dirname, '../../logs/btg-core-acceptance.json');
-  fs.writeFileSync(output, JSON.stringify(records, null, 2) + '\n');
-  console.log(`Evidence: ${output}`);
+  records.status = 'passed';
+  saveEvidence();
+  console.log(`Evidence: ${evidencePath}`);
 }
-run().catch(error => { console.error(error); process.exitCode = 1; });
+run().catch(error => {
+  records.status = 'failed'; records.error = error.stack; saveEvidence();
+  console.error(error); process.exitCode = 1;
+});

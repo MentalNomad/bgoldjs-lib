@@ -1,25 +1,35 @@
 {
-  "name": "bitcoinjs-lib",
-  "version": "7.0.1",
-  "description": "Client-side Bitcoin JavaScript library",
+  "name": "bgoldjs-lib",
+  "version": "7.0.0-rc.0",
+  "description": "Bitcoin Gold JavaScript and TypeScript SDK with ForkID79 and PSBT safeguards",
   "type": "module",
   "main": "./src/cjs/index.cjs",
   "module": "./src/esm/index.js",
   "types": "./src/cjs/index.d.ts",
   "exports": {
     ".": {
-      "require": "./src/cjs/index.cjs",
-      "import": "./src/esm/index.js",
-      "types": "./src/cjs/index.d.ts"
+      "import": {
+        "types": "./src/esm/index.d.ts",
+        "default": "./src/esm/index.js"
+      },
+      "require": {
+        "types": "./src/cjs/index.d.ts",
+        "default": "./src/cjs/index.cjs"
+      }
     },
     "./src/*": {
-      "require": "./src/cjs/*.cjs",
-      "types": "./src/cjs/*.d.ts",
-      "import": "./src/esm/*.js"
+      "import": {
+        "types": "./src/esm/*.d.ts",
+        "default": "./src/esm/*.js"
+      },
+      "require": {
+        "types": "./src/cjs/*.d.ts",
+        "default": "./src/cjs/*.cjs"
+      }
     }
   },
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=22.0.0"
   },
   "keywords": [
     "bitcoinjs",
@@ -53,23 +63,27 @@
     "prettier": "prettier \"ts_src/**/*.ts\" \"test/**/*.ts\" --ignore-path ./.prettierignore",
     "prettierjs": "prettier \"src/**/*.js\" --ignore-path ./.prettierignore",
     "test": "npm run build && npm run format:ci && npm run lint && npm run nobuild:coverage",
-    "unit": "npm run build && npm run nobuild:unit"
+    "unit": "npm run build && npm run nobuild:unit",
+    "test:btg": "npm run mocha:ts -- \"test/btg-*.spec.ts\"",
+    "test:core": "node test/btg-core.cjs"
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/bitcoinjs/bitcoinjs-lib.git"
+    "url": "https://github.com/BTCGPU/bitcoinjs-lib.git"
   },
   "files": [
-    "src"
+    "src",
+    "examples",
+    "docs"
   ],
   "dependencies": {
-    "@noble/hashes": "^1.2.0",
-    "bech32": "^2.0.0",
-    "bip174": "^3.0.0",
-    "bs58check": "^4.0.0",
-    "uint8array-tools": "^0.0.9",
-    "valibot": "^1.2.0",
-    "varuint-bitcoin": "^2.0.0"
+    "@noble/hashes": "1.8.0",
+    "bech32": "2.0.0",
+    "bip174": "3.0.1",
+    "bs58check": "4.0.0",
+    "uint8array-tools": "0.0.10",
+    "valibot": "1.2.0",
+    "varuint-bitcoin": "2.0.1"
   },
   "devDependencies": {
     "bitcoinjs-lib": ".",
@@ -84,13 +98,13 @@
     "@typescript-eslint/eslint-plugin": "^8.2.0",
     "@typescript-eslint/parser": "^8.2.0",
     "better-npm-audit": "^3.7.3",
-    "bip32": "^5.0.0-rc.0",
+    "bip32": "5.0.1",
     "bip39": "^3.1.0",
     "bip65": "^1.0.1",
     "bip68": "^1.0.3",
     "bs58": "^6.0.0",
     "dhttp": "^3.0.0",
-    "ecpair": "^3.0.0-rc.0",
+    "ecpair": "3.0.2",
     "eslint": "^9.9.0",
     "eslint-config-prettier": "^9.1.0",
     "eslint-plugin-prettier": "^5.2.1",
@@ -104,10 +118,13 @@
     "randombytes": "^2.1.0",
     "regtest-client": "0.2.0",
     "rimraf": "^2.6.3",
-    "tiny-secp256k1": "^2.2.0",
+    "tiny-secp256k1": "2.2.4",
     "tsx": "^4.17.0",
     "typedoc": "^0.26.6",
-    "typescript": "^5.0.4"
+    "typescript": "^5.0.4",
+    "esbuild": "0.28.2",
+    "playwright-core": "1.64.1"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "private": true
 }

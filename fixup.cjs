@@ -27,3 +27,6 @@ const processFiles = (dir) => {
 
 const dir = path.join(__dirname, 'src', 'cjs');
 processFiles(dir);
+// Declarations beside .cjs output must also be interpreted as CommonJS by
+// TypeScript's NodeNext resolver. ESM has its own declarations from tsconfig.
+fs.writeFileSync(path.join(dir, 'package.json'), '{"type":"commonjs"}\n');
