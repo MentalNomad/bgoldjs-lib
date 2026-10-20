@@ -12,11 +12,18 @@ const privateKey = Uint8Array.from({ length: 32 }, (_, i) =>
 const keyPair = ECPair.fromPrivateKey(privateKey, {
   network: networks.bitcoingold,
 });
+const secondPrivateKey = Uint8Array.from({ length: 32 }, (_, i) =>
+  i === 31 ? 2 : 0,
+);
+const secondKeyPair = ECPair.fromPrivateKey(secondPrivateKey, {
+  network: networks.bitcoingold,
+});
 const validator = (
   pubkey: Uint8Array,
   hash: Uint8Array,
   signature: Uint8Array,
 ): boolean => ECPair.fromPublicKey(pubkey).verify(hash, signature);
+const BTG_SIGHASH_TYPES = [0x41, 0x42, 0x43, 0xc1, 0xc2, 0xc3];
 
 function makeFundingTransaction(
   script: Uint8Array,
@@ -39,6 +46,34 @@ describe('Bitcoin Gold ForkID transactions', () => {
     assert.deepStrictEqual(psbt.txOutputs[0].script, payment.output);
   });
 
+  it('exposes Core-derived BTG chain and proof-of-work parameters', () => {
+    assert.strictEqual(networks.bitcoingold.forkHeight, 491407);
+    assert.strictEqual(networks.bitcoingold.equihashForkHeight, 536200);
+    assert.strictEqual(networks.bitcoingold.powLimit?.length, 66);
+    assert.strictEqual(networks.bitcoingold.powLimitLegacy?.length, 66);
+    assert.deepStrictEqual(networks.bitcoingold.equihash, {
+      n: 144,
+      k: 5,
+      person: 'BgoldPoW',
+    });
+    assert.strictEqual(networks.bitcoingoldtestnet.forkHeight, 1);
+    assert.strictEqual(networks.bitcoingoldtestnet.equihashForkHeight, 14300);
+    assert.strictEqual(
+      networks.bitcoingoldtestnet.lwmaLegacy?.adjustWeight,
+      13632,
+    );
+    assert.strictEqual(
+      networks.bitcoingoldtestnet.lwmaLegacy?.minDenominator,
+      3,
+    );
+    assert.strictEqual(networks.bitcoingoldregtest.forkHeight, 2000);
+    assert.deepStrictEqual(networks.bitcoingoldregtest.equihashLegacy, {
+      n: 48,
+      k: 5,
+      person: 'ZcashPoW',
+    });
+  });
+
   it('builds the BIP143 preimage with the full 0x4f00 fork-id word', () => {
     const tx = new Transaction();
     tx.addInput(new Uint8Array(32).fill(1), 2);
@@ -46,7 +81,7 @@ describe('Bitcoin Gold ForkID transactions', () => {
     tx.addOutput(Uint8Array.of(0x51), 12_345n);
     const script = Uint8Array.of(0x51);
 
-    for (const hashType of [0x41, 0x42, 0x43, 0xc1, 0xc2, 0xc3]) {
+    for (const hashType of BTG_SIGHASH_TYPES) {
       assert.deepStrictEqual(
         tx.hashForGoldSignature(0, script, 5_000n, hashType),
         tx.hashForWitnessV0(0, script, 5_000n, 0x4f00 | hashType),
@@ -132,4 +167,146 @@ describe('Bitcoin Gold ForkID transactions', () => {
       );
     });
   }
+
+  for (const type of ['p2pkh', 'p2wpkh'] as const) {
+    for (const hashType of BTG_SIGHASH_TYPES) {
+      it(`signs and revalidates ${type.toUpperCase()} with sighash 0x${hashType.toString(16)}`, () => {
+        const payment = payments[type]({
+          pubkey: keyPair.publicKey,
+          network: networks.bitcoingold,
+        });
+        const funding = makeFundingTransaction(payment.output!);
+        const psbt = new Psbt({ network: networks.bitcoingold });
+        psbt.addInput({
+          hash: funding.getHash(),
+          index: 0,
+          sighashType: hashType,
+          ...(type === 'p2pkh'
+            ? { nonWitnessUtxo: funding.toBuffer() }
+            : {
+                witnessUtxo: {
+                  script: payment.output!,
+                  value: 100_000n,
+                },
+              }),
+        });
+        psbt.addOutput({ script: payment.output!, value: 90_000n });
+        psbt.signInput(0, keyPair, [hashType]);
+        assert.strictEqual(psbt.validateSignaturesOfInput(0, validator), true);
+        psbt.finalizeInput(0);
+        const imported = Psbt.fromBase64(psbt.toBase64(), {
+          network: networks.bitcoingold,
+        });
+        assert.strictEqual(
+          imported.validateSignaturesOfInput(0, validator),
+          true,
+        );
+        assert.doesNotThrow(() => imported.extractTransaction());
+      });
+    }
+  }
+
+  it('reconstructs a finalized nested P2WPKH redeem script before validation', () => {
+    const witnessPayment = payments.p2wpkh({
+      pubkey: keyPair.publicKey,
+      network: networks.bitcoingold,
+    });
+    const nestedPayment = payments.p2sh({
+      redeem: witnessPayment,
+      network: networks.bitcoingold,
+    });
+    const funding = makeFundingTransaction(nestedPayment.output!);
+    const psbt = new Psbt({ network: networks.bitcoingold });
+    psbt.addInput({
+      hash: funding.getHash(),
+      index: 0,
+      witnessUtxo: { script: nestedPayment.output!, value: 100_000n },
+      redeemScript: witnessPayment.output!,
+    });
+    psbt.addOutput({ script: nestedPayment.output!, value: 90_000n });
+    psbt.signInput(0, keyPair);
+    assert.strictEqual(psbt.validateSignaturesOfInput(0, validator), true);
+    psbt.finalizeInput(0);
+
+    const imported = Psbt.fromBase64(psbt.toBase64(), {
+      network: networks.bitcoingold,
+    });
+    assert.throws(() => imported.extractTransaction());
+    assert.strictEqual(imported.validateSignaturesOfInput(0, validator), true);
+    assert.strictEqual(imported.extractTransaction().ins[0].witness.length, 2);
+  });
+
+  for (const wrap of ['p2wsh', 'p2sh-p2wsh'] as const) {
+    it(`revalidates imported finalized ${wrap.toUpperCase()} multisig`, () => {
+      const multisig = payments.p2ms({
+        m: 2,
+        pubkeys: [keyPair.publicKey, secondKeyPair.publicKey],
+      });
+      const witness = payments.p2wsh({
+        redeem: multisig,
+        network: networks.bitcoingold,
+      });
+      const outer =
+        wrap === 'p2sh-p2wsh'
+          ? payments.p2sh({ redeem: witness, network: networks.bitcoingold })
+          : witness;
+      const funding = makeFundingTransaction(outer.output!);
+      const psbt = new Psbt({ network: networks.bitcoingold });
+      psbt.addInput({
+        hash: funding.getHash(),
+        index: 0,
+        witnessUtxo: { script: outer.output!, value: 100_000n },
+        ...(wrap === 'p2sh-p2wsh' ? { redeemScript: witness.output! } : {}),
+        witnessScript: multisig.output!,
+      });
+      psbt.addOutput({ script: outer.output!, value: 90_000n });
+      psbt.signInput(0, keyPair).signInput(0, secondKeyPair);
+      assert.strictEqual(psbt.validateSignaturesOfInput(0, validator), true);
+      psbt.finalizeInput(0);
+
+      const imported = Psbt.fromBase64(psbt.toBase64(), {
+        network: networks.bitcoingold,
+      });
+      assert.strictEqual(
+        imported.validateSignaturesOfInput(0, validator),
+        true,
+      );
+      assert.strictEqual(
+        imported.extractTransaction().ins[0].witness.length,
+        4,
+      );
+    });
+  }
+
+  it('revalidates imported finalized legacy P2SH multisig', () => {
+    const multisig = payments.p2ms({
+      m: 2,
+      pubkeys: [keyPair.publicKey, secondKeyPair.publicKey],
+    });
+    const outer = payments.p2sh({
+      redeem: multisig,
+      network: networks.bitcoingold,
+    });
+    const funding = makeFundingTransaction(outer.output!);
+    const psbt = new Psbt({ network: networks.bitcoingold });
+    psbt.addInput({
+      hash: funding.getHash(),
+      index: 0,
+      nonWitnessUtxo: funding.toBuffer(),
+      redeemScript: multisig.output!,
+    });
+    psbt.addOutput({ script: outer.output!, value: 90_000n });
+    psbt.signInput(0, keyPair).signInput(0, secondKeyPair);
+    assert.strictEqual(psbt.validateSignaturesOfInput(0, validator), true);
+    psbt.finalizeInput(0);
+
+    const imported = Psbt.fromBase64(psbt.toBase64(), {
+      network: networks.bitcoingold,
+    });
+    assert.strictEqual(imported.validateSignaturesOfInput(0, validator), true);
+    assert.strictEqual(
+      imported.extractTransaction().ins[0].script.length > 0,
+      true,
+    );
+  });
 });

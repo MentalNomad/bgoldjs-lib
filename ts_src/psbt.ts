@@ -1571,8 +1571,12 @@ function validateFinalizedBtgInput(
     pubkeys = [p2pk.pubkey];
   } else if (scriptType === 'multisig') {
     const p2ms = payments.p2ms({ output: meaningfulScript });
+    const isMinimalDummy = isSegwit
+      ? signatureItems[0] instanceof Uint8Array &&
+        signatureItems[0].length === 0
+      : signatureItems[0] === 0;
     if (
-      signatureItems[0] !== 0 ||
+      !isMinimalDummy ||
       !p2ms.m ||
       !p2ms.pubkeys ||
       signatureItems.length - 1 < p2ms.m ||
@@ -1610,7 +1614,7 @@ function validateFinalizedBtgInput(
     }
     const { hash, script: signingScript } = getHashForSig(
       inputIndex,
-      Object.assign({}, input, { sighashType: decoded.hashType }),
+      Object.assign({}, effectiveInput, { sighashType: decoded.hashType }),
       cache,
       true,
     );
