@@ -1,8 +1,8 @@
 # bgoldjs-lib — unpublished BTG SDK candidate
 
-This project modernizes bgoldjs-lib on a stable bitcoinjs-lib 7 foundation. It is an **unpublished candidate under qualification**. Candidate acceptance, runtime results and the tarball checksum will be recorded in RC.md at freeze. Package publication remains disabled with private:true.
+This project modernizes bgoldjs-lib on a stable bitcoinjs-lib 7 foundation. It is an **unpublished release candidate**. The accompanying RC.md handoff report records candidate acceptance, tested runtimes and the tarball checksum. Package publication remains disabled with private:true.
 
-BTG signing uses ForkID79: protected ALL has preimage word `0x4f41` and DER signature suffix `0x41`. Support is intended for mainnet, Testnetv3 and isolated regtest, with legacy and SegWit-v0 single-key/multisig scripts. Taproot and public Bitcoin-only networks are outside the qualified BTG contract. Address prefixes alone do not supply replay protection.
+BTG signing uses ForkID79: protected ALL has preimage word `0x4f41` and DER signature suffix `0x41`. Supported network definitions are mainnet, Testnetv3 and isolated regtest, with legacy and SegWit-v0 single-key/multisig scripts, including the historical CLTV multisig helper. Taproot and public Bitcoin-only networks are outside the qualified BTG contract. Address prefixes alone do not supply replay protection.
 
 ## Install and run the examples
 

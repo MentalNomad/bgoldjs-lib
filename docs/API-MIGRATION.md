@@ -70,3 +70,13 @@ The pinned bip174 dependency's phantom empty maps for zero inputs/outputs are
 removed on SDK serialization. Historical incomplete PSBTs containing extra
 empty map separators must be rebuilt with the required input/output maps;
 arbitrary trailing bytes are rejected rather than discarded.
+
+For `payments.p2cltvms({ locktime, m, pubkeys, network })`, wrap the returned
+script in P2SH, P2WSH or nested P2SH-P2WSH as before. Set the PSBT transaction's
+locktime to at least that operand and each spending input's sequence below
+0xffffffff before signing. Height operands are below 500000000; larger operands
+are timestamps, and the transaction locktime must have the same type. The SDK
+checks those BIP65 constraints and current signatures. It permits an offline
+transaction whose valid locktime is in the future; Core determines maturity
+against actual chain state. Multisig construction requires integer thresholds
+and key counts satisfying 1 <= m <= n <= 20.
