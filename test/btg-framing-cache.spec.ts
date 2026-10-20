@@ -32,9 +32,10 @@ describe('Strict PSBT framing and isolated extraction', () => {
       hash: new Uint8Array(32).fill(1),
       index: 0,
     });
-    const outputOnly = new Psbt({ network })
-      .addOutput({ script: Uint8Array.of(0x51), value: 1n })
-      .addOutput({ script: Uint8Array.of(0x51), value: 1n });
+    const outputOnly = new Psbt({ network }).addOutput({
+      script: Uint8Array.of(0x51),
+      value: 1n,
+    });
     for (const original of [empty, inputOnly, outputOnly]) {
       const raw = original.toBuffer();
       assert.deepEqual(Psbt.fromBuffer(raw, { network }).toBuffer(), raw);
@@ -66,6 +67,20 @@ describe('Strict PSBT framing and isolated extraction', () => {
     assert.throws(() =>
       Psbt.fromBuffer(raw.subarray(0, raw.length - 1), { network }),
     );
+  });
+  it('rejects witness serialization inside the BIP174 unsigned transaction', () => {
+    const tx = new Transaction();
+    tx.addInput(new Uint8Array(32).fill(1), 0);
+    tx.addOutput(Uint8Array.of(0x51), 1n);
+    tx.setWitness(0, [Uint8Array.of(1)]);
+    const raw = tx.toBuffer();
+    assert.ok(raw.length < 0xfd);
+    const psbt = Buffer.concat([
+      Buffer.from([0x70, 0x73, 0x62, 0x74, 0xff, 1, 0, raw.length]),
+      raw,
+      Buffer.from([0, 0, 0]),
+    ]);
+    assert.throws(() => Psbt.fromBuffer(psbt, { network }));
   });
   it('permits a valid permutation of global fields', () => {
     const psbt = unsigned();

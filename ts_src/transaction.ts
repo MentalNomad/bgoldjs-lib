@@ -77,23 +77,28 @@ export class Transaction {
   static readonly ADVANCED_TRANSACTION_MARKER = 0x00;
   static readonly ADVANCED_TRANSACTION_FLAG = 0x01;
 
-  static fromBuffer(buffer: Uint8Array, _NO_STRICT?: boolean): Transaction {
+  static fromBuffer(
+    buffer: Uint8Array,
+    _NO_STRICT?: boolean,
+    allowWitness = true,
+  ): Transaction {
     const bufferReader = new BufferReader(buffer);
 
     const tx = new Transaction();
     tx.version = bufferReader.readUInt32();
 
-    const marker = bufferReader.readUInt8();
-    const flag = bufferReader.readUInt8();
-
     let hasWitnesses = false;
-    if (
-      marker === Transaction.ADVANCED_TRANSACTION_MARKER &&
-      flag === Transaction.ADVANCED_TRANSACTION_FLAG
-    ) {
-      hasWitnesses = true;
-    } else {
-      bufferReader.offset -= 2;
+    if (allowWitness) {
+      const marker = bufferReader.readUInt8();
+      const flag = bufferReader.readUInt8();
+      if (
+        marker === Transaction.ADVANCED_TRANSACTION_MARKER &&
+        flag === Transaction.ADVANCED_TRANSACTION_FLAG
+      ) {
+        hasWitnesses = true;
+      } else {
+        bufferReader.offset -= 2;
+      }
     }
 
     const vinLen = bufferReader.readVarInt();

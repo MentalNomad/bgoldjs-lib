@@ -1309,7 +1309,7 @@ function checkPsbtFraming(buffer: Uint8Array): void {
   let unsigned: Transaction | undefined;
   map((key, value) => {
     if (key.length === 1 && key[0] === 0)
-      unsigned = Transaction.fromBuffer(value);
+      unsigned = Transaction.fromBuffer(value, false, false);
   });
   if (!unsigned) throw new Error('Format Error: Missing unsigned transaction');
   for (let i = 0; i < unsigned.ins.length; i++)
@@ -1432,7 +1432,9 @@ class PsbtTransaction implements ITransaction {
   constructor(
     buffer: Uint8Array = Uint8Array.from([2, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
   ) {
-    this.tx = Transaction.fromBuffer(buffer);
+    // BIP174 unsigned transactions always use legacy serialization. In
+    // particular, 0 inputs followed by 1 output is not a witness marker/flag.
+    this.tx = Transaction.fromBuffer(buffer, false, false);
     checkTxEmpty(this.tx);
     Object.defineProperty(this, 'tx', {
       enumerable: false,
