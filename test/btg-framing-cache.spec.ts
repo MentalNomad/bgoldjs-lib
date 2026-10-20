@@ -26,6 +26,26 @@ function unsigned(): Psbt {
     .addOutput({ script, value: 90000n });
 }
 describe('Strict PSBT framing and isolated extraction', () => {
+  it('round-trips zero-count input/output maps without phantom map separators', () => {
+    const empty = new Psbt({ network });
+    const inputOnly = new Psbt({ network }).addInput({
+      hash: new Uint8Array(32).fill(1),
+      index: 0,
+    });
+    const outputOnly = new Psbt({ network })
+      .addOutput({ script: Uint8Array.of(0x51), value: 1n })
+      .addOutput({ script: Uint8Array.of(0x51), value: 1n });
+    for (const original of [empty, inputOnly, outputOnly]) {
+      const raw = original.toBuffer();
+      assert.deepEqual(Psbt.fromBuffer(raw, { network }).toBuffer(), raw);
+      assert.equal(original.clone().toHex(), original.toHex());
+      assert.throws(
+        () =>
+          Psbt.fromBuffer(Buffer.concat([raw, Buffer.from([0])]), { network }),
+        /trailing PSBT/i,
+      );
+    }
+  });
   it('rejects noncanonical map lengths and trailing or truncated data', () => {
     const raw = Buffer.from(unsigned().toBuffer());
     assert.equal(raw[5], 1);

@@ -28,7 +28,10 @@ export const isP2PKH = isPaymentFactory(payments.p2pkh);
 export const isP2WPKH = isPaymentFactory(payments.p2wpkh);
 export const isP2WSHScript = isPaymentFactory(payments.p2wsh);
 export const isP2SHScript = isPaymentFactory(payments.p2sh);
-export const isP2TR = isPaymentFactory(payments.p2tr);
+// Script recognition must not depend on the default payment network. Public
+// BTG payment constructors reject Taproot, including already encoded outputs.
+export const isP2TR = (script: Uint8Array): boolean =>
+  script.length === 34 && script[0] === 0x51 && script[1] === 0x20;
 
 /**
  * Converts a witness stack to a script witness.

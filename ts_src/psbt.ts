@@ -276,10 +276,8 @@ export class Psbt {
 
   clone(): Psbt {
     // TODO: more efficient cloning
-    const res = Psbt.fromBuffer(this.data.toBuffer());
-    res.opts = JSON.parse(JSON.stringify(this.opts));
-    res.__CACHE.__NETWORK = res.opts.network;
-    return res;
+    const opts = JSON.parse(JSON.stringify(this.opts));
+    return Psbt.fromBuffer(serializeCanonicalPsbt(this.data), opts);
   }
 
   setMaximumFeeRate(satoshiPerByte: number): void {
@@ -1190,17 +1188,15 @@ export class Psbt {
 
   toBuffer(): Uint8Array {
     checkCache(this.__CACHE);
-    return this.data.toBuffer();
+    return serializeCanonicalPsbt(this.data);
   }
 
   toHex(): string {
-    checkCache(this.__CACHE);
-    return this.data.toHex();
+    return tools.toHex(this.toBuffer());
   }
 
   toBase64(): string {
-    checkCache(this.__CACHE);
-    return this.data.toBase64();
+    return tools.toBase64(this.toBuffer());
   }
 
   updateGlobal(updateData: PsbtGlobalUpdate): this {
@@ -1258,6 +1254,32 @@ export class Psbt {
     this.data.clearFinalizedInput(inputIndex);
     return this;
   }
+}
+
+/**
+ * bip174 3.0.1 emits a phantom empty map for each zero-length map array.
+ * BIP174 requires exactly one map per actual input/output, including zero.
+ * Correct that pinned serializer at the boundary so partially built PSBTs
+ * round-trip through the same strict framing as complete transactions.
+ */
+function serializeCanonicalPsbt(data: PsbtBase): Uint8Array {
+  let buffer = data.toBuffer();
+  if (data.inputs.length === 0) {
+    const reader = new BufferReader(buffer, 5);
+    while (reader.readVarSlice().length !== 0) reader.readVarSlice();
+    if (buffer[reader.offset] !== 0)
+      throw new Error('Unexpected bip174 empty input map encoding');
+    buffer = tools.concat([
+      buffer.subarray(0, reader.offset),
+      buffer.subarray(reader.offset + 1),
+    ]);
+  }
+  if (data.outputs.length === 0) {
+    if (buffer[buffer.length - 1] !== 0)
+      throw new Error('Unexpected bip174 empty output map encoding');
+    buffer = buffer.slice(0, -1);
+  }
+  return buffer;
 }
 
 /** Validate framing independently of bip174's field interpretation/order. */
