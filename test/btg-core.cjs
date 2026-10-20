@@ -35,6 +35,7 @@ function saveEvidence() {
 }
 const keys = [0x11, 0x22].map(n => ECPair.fromPrivateKey(new Uint8Array(32).fill(n), { network }));
 const pubkeys = keys.map(key => key.publicKey);
+const offlineExchanges = new WeakMap();
 const p = sdk.payments;
 function payment(kind) {
   switch (kind) {
@@ -97,6 +98,7 @@ function sign(psbt, inputs, flag) {
   const combined = sdk.Psbt.fromBase64(a.toBase64(), { network });
   if (inputs.some(f => f.kind.includes('multisig'))) combined.combine(b);
   validate(combined);
+  offlineExchanges.set(combined, [a.toBase64(), b.toBase64()]);
   return combined;
 }
 function corePrevouts(inputs) {
@@ -173,6 +175,16 @@ async function run() {
       const signed = sign(unsigned, [f], flag);
       const partials = signed.data.inputs[0].partialSig;
       assert.ok(partials.every(s => s.signature[s.signature.length - 1] === flag));
+      if (flag === 0x41) {
+        const coreCombined = await rpc('combinepsbt', offlineExchanges.get(signed));
+        const coreFinalized = await rpc('finalizepsbt', coreCombined, false);
+        assert.ok(coreFinalized.complete, `${f.kind}: Core PSBT finalizer incomplete`);
+        const returned = sdk.Psbt.fromBase64(coreFinalized.psbt, { network });
+        validate(returned);
+        const coreExchangeRaw = returned.extractTransaction().toHex();
+        await allowed(coreExchangeRaw);
+        records.cases.push({ form: f.kind, interchange: 'SDK offline signers -> Core combine/finalize -> SDK validate/extract', accepted: true });
+      }
       signed.finalizeAllInputs();
       assert.equal(signed.getFee(), 10000n);
       const tx = signed.extractTransaction();
