@@ -74,7 +74,8 @@
   "files": [
     "src",
     "examples",
-    "docs"
+    "docs",
+    "NOTICE"
   ],
   "dependencies": {
     "@noble/hashes": "1.8.0",

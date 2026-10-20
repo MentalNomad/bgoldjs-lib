@@ -30,3 +30,40 @@ The old package wired `equihashjs-verify` from a floating Git `master` dependenc
 For LWMA networks configured with `equihashForkHeight`, `calcNextBits` also applies Core's 100x target reduction at the fork (capped by `powLimit`) and holds that result through the first 45 forked blocks before resuming LWMA. It still does not perform full contextual chain validation.
 
 Historical export inventory source: `references/historical-published/package/src/index.js`, `.d.ts` files and `package.json`; historical source: `references/historical/ts_src/index.ts`. Published artifact is pinned as package version 5.2.0. Current upstream base is the local 7.0.1 `source` checkout at the integration base recorded in Git.
+
+## Key and transaction migration
+
+Old code used `bgold.ECPair.fromWIF(wif, network)` and `bgold.bip32.fromSeed(seed,
+network)`. Initialize the maintained external factories explicitly:
+
+```js
+const bgold = require('bgoldjs-lib');
+const ecc = require('tiny-secp256k1');
+const ECPair = require('ecpair').ECPairFactory(ecc);
+const bip32 = require('bip32').BIP32Factory(ecc);
+const network = bgold.networks.bitcoingold;
+// wif and seed are application inputs; no real secrets belong in examples.
+const key = ECPair.fromWIF(wif, network);
+const account = bip32.fromSeed(seed, network).derivePath("m/84'/156'/0'");
+```
+
+Replace `new TransactionBuilder(network)`, `addInput`, `addOutput`, `sign`, and
+`build` with `new Psbt({ network })`, authenticated UTXO-bearing `addInput`,
+bigint-valued `addOutput`, `signInput`, signature validation,
+`finalizeAllInputs`, and `extractTransaction`. Complete examples live in
+examples/regtest.cjs and examples/offline-multisig.cjs. The latter also shows
+the byte-level boundary between independent offline signers. Importing a
+finalized PSBT requires fresh validation before extraction.
+
+Replace number values such as `100000` with `100000n`; do not convert untrusted
+decimal coin amounts through floating-point numbers. Use `Buffer.from(bytes)`
+to obtain Node Buffer functionality and `Buffer.from(bytes).toString('hex')`
+for hex output; Uint8Array.toString() is not a hex encoder. The SDK's low-level
+`hashForGoldSignature(index, script, amount, suffix)` takes bigint amounts and
+one protected suffix; do not pass the full 0x4f41 word as the suffix.
+
+PSBT serialization now requires exact BIP174 map counts and canonical lengths.
+The pinned bip174 dependency's phantom empty maps for zero inputs/outputs are
+removed on SDK serialization. Historical incomplete PSBTs containing extra
+empty map separators must be rebuilt with the required input/output maps;
+arbitrary trailing bytes are rejected rather than discarded.

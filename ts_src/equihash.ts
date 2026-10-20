@@ -1,9 +1,9 @@
 /**
  * Compact verifier-only port of BTCGPU Core's Equihash validation algorithm.
  * Source reference: BTCGPU Core commit 4ca55feaad7958d24593f0980aca20784eb54ebc,
- * src/crypto/btg_equihash.cpp and src/crypto/btg_equihash.h. Copyright (c) 2016
- * Jack Grigg and The Zcash developers; Copyright (c) 2017-2018 The Bitcoin Gold
- * developers. Distributed under the MIT license; see the project's LICENSE.
+ * src/crypto/equihash.{cpp,h,tcc}. Copyright (c) 2016 Jack Grigg and The Zcash
+ * developers; Copyright (c) 2018 The Bitcoin Private developers; Copyright (c)
+ * 2017-2018 The Bitcoin Gold developers. MIT license; see NOTICE and LICENSE.
  *
  * This uses @noble/hashes only for BLAKE2b. It is deliberately verifier-only.
  */

@@ -1,0 +1,41 @@
+This SDK retains the MIT-licensed bitcoinjs-lib foundation. See LICENSE.
+
+Historical BTG network, block, LWMA and CLTV-multisig behavior is adapted from
+BTCGPU/bitcoinjs-lib, commit 4f0c09003ce01cd7157fae9a62293d62a199dd4d:
+Copyright (c) 2011-2020 bitcoinjs-lib contributors.
+
+The narrow Equihash proof verifier and BTG consensus parameter references are
+adapted from BTCGPU/BTCGPU Core21, commit
+4ca55feaad7958d24593f0980aca20784eb54ebc, src/crypto/equihash.{cpp,h,tcc},
+src/pow.cpp and src/chainparams.cpp:
+Copyright (c) 2016 Jack Grigg
+Copyright (c) 2016 The Zcash developers
+Copyright (c) 2018 The Bitcoin Private developers
+Copyright (c) 2017-2018 The Bitcoin Gold developers
+Copyright (c) 2009-2018 The Bitcoin Core developers
+Copyright (c) 2009-2018 Bitcoin Developers
+Copyright (c) 2017-2019 The Bitcoin Gold developers
+
+The following MIT terms apply to the above adapted portions:
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Dependencies retain their own notices in their installed packages. The optional
+browser example uses the original tiny-secp256k1 WASM module and its browser
+randomness/error imports; it does not replace the module's implementation.
