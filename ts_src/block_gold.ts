@@ -194,7 +194,9 @@ export class BlockGold implements LwmaBlock {
   }
 
   getWitnessCommit(): Uint8Array | null {
-    if (!this.transactions?.[0]?.ins[0]?.witness.length) return null;
+    // A commitment output still requires a reserved value when its witness
+    // stack is absent. Discover the output independently from witness data.
+    if (!this.transactions?.[0]) return null;
     const prefix = Uint8Array.from([0x6a, 0x24, 0xaa, 0x21, 0xa9, 0xed]);
     const commits = this.transactions[0].outs
       .filter(

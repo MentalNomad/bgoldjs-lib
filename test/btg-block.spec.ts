@@ -171,6 +171,17 @@ describe('BTG extended block headers', () => {
     );
   });
 
+  it('rejects a commitment output whose coinbase witness reserved value is missing', () => {
+    const raw = readFileSync(
+      new URL('./fixtures/btg-headers/block-14300.bin', import.meta.url),
+    );
+    const block = BlockGold.fromBuffer(raw);
+    assert.strictEqual(block.hasWitnessCommit(), true);
+    block.transactions![0].ins[0].witness = [];
+    assert.strictEqual(block.hasWitnessCommit(), true);
+    assert.strictEqual(block.checkTxRoots(), false);
+  });
+
   it('marks duplicate merkle siblings and makes root validation reject the mutated tree', () => {
     const tx = new Transaction();
     tx.addInput(new Uint8Array(32), 0);
