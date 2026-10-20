@@ -100,6 +100,10 @@ function checkBtgMoney(value: bigint, name: string): void {
 function checkBtgOutputs(tx: Transaction): void {
   let total = 0n;
   for (const output of tx.outs) {
+    if (isP2TR(output.script))
+      throw new Error(
+        'Taproot outputs are not supported on Bitcoin Gold networks',
+      );
     checkBtgMoney(output.value, 'output');
     total += output.value;
     checkBtgMoney(total, 'output total');

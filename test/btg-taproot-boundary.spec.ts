@@ -55,4 +55,24 @@ describe('BTG Taproot boundary', () => {
     );
     assert.throws(() => imported.extractTransaction(), /must be validated/);
   });
+
+  it('rejects imported Taproot outputs while retaining explicit Bitcoin parsing', () => {
+    const bitcoin = new Psbt({ network: networks.bitcoin })
+      .addInput({ hash: new Uint8Array(32).fill(1), index: 0 })
+      .addOutput({ script: output, value: 1n });
+    const raw = bitcoin.toBuffer();
+    assert.doesNotThrow(() =>
+      Psbt.fromBuffer(raw, { network: networks.bitcoin }),
+    );
+    for (const network of [
+      networks.bitcoingold,
+      networks.bitcoingoldtestnet,
+      networks.bitcoingoldregtest,
+    ]) {
+      assert.throws(
+        () => Psbt.fromBuffer(raw, { network }),
+        /Taproot outputs are not supported/,
+      );
+    }
+  });
 });
