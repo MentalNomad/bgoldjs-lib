@@ -1,0 +1,31 @@
+# Historical API migration map
+
+Scope: published bgoldjs-lib 5.2.0 (`references/historical-published/package`) and its source/tag history compared with modern bitcoinjs-lib 7.0.1. This is an inventory and migration recommendation; each implementation remains subject to candidate integration and qualification.
+
+| Historical export or behavior | Decision | Modern direction |
+|---|---|---|
+| `address` | Preserve | Keep upstream address helpers; BTG network objects supply the proper prefixes/HRP. |
+| `bip32`, `BIP32Interface` | Preserve/adapt | Use current `bip32` package and `Uint8Array` APIs; retain coin type 156 in examples. |
+| `crypto` | Preserve | Keep the upstream hash primitives and byte-array return types. |
+| `ECPair`, `ECPairInterface`, `Signer`, `SignerAsync` | Adapt | Use the separately maintained `ecpair` package; document its factory/ECC initialization and async signer contracts. |
+| `networks`, `Network` | Adapt | Preserve BTG mainnet, Testnetv3 and regtest identity. Keep consensus-era params typed by this SDK, not imported from the abandoned Equihash package. |
+| `payments`, `Payment`, `PaymentCreator`, `PaymentOpts`, `Stack`, `StackElement` | Preserve/adapt | Retain modern upstream payment constructors and types; BTG support is network-dependent, not a different script system. |
+| `script`, `opcodes`, `OpCode` | Preserve | Use upstream script operations and byte arrays. |
+| `lwma` namespace / `calcNextBits` | Preserve/adapt | Preserve public calculator and config fields using checked `bigint` target math. Caller must supply the contiguous preceding window; this is not full contextual consensus validation. |
+| `Block` | Preserve upstream | Ordinary Bitcoin-format block parser remains available for Bitcoin serialization; it is not a BTG block parser. |
+| `BlockGold` | Adapt | Dedicated BTG extended-header parser/serializer, legacy-header hash mode, target comparison, Equihash proof verification and LWMA check. Independently sourced fixtures cover both proof eras. |
+| `equihashjs-verify` transitive `Equihash` and `networks` | Replace | Do not retain the floating archived Git dependency. Use the narrow `verifyEquihash` proof-only adaptation of BTCGPU Core21's MIT-licensed verifier with `@noble/hashes` BLAKE2b; configure the historical 200,9/ZcashPoW and post-fork 144,5/BgoldPoW eras explicitly. |
+| `Psbt`, `PsbtTxInput`, `PsbtTxOutput` | Adapt | Keep upstream PSBT and modern input/output types. BTG ForkID signing and prevout/fee protections are implemented as narrow SDK adapters. |
+| `Transaction` | Adapt | Keep current transaction class and bigint-valued amounts. Preserve the BTG ForkID79 digest/signature behavior through explicit APIs. |
+| `TransactionBuilder` | Defer/retire | Removed by modern bitcoinjs-lib; recommend PSBT for construction/signing. No unsafe compatibility builder is planned. |
+| Legacy `BlockGold` parsing/hash/target APIs | Adapt | `fromBuffer`, `fromHex`, `toBuffer`, `toHex`, `byteLength`, `calculateTarget`, `getHash`, `getId`, and `getUTCDate` map to `BlockGold`. `checkProofOfWork(validateSolution, network)` reports unavailable when requested to validate a post-fork Equihash solution until the vetted verifier is integrated. |
+| Legacy merkle/witness helpers | Adapt | `BlockGold.calculateMerkleRoot`, `getWitnessCommit`, `hasWitnessCommit`, `hasWitness`, and `checkTxRoots` preserve the useful behavior and detect duplicate sibling mutation, including in witness trees. |
+| Legacy block weight | Defer | Weight needs witness-stripped extended-block serialization details that were not part of the qualified fixture contract. |
+
+## Material behavior and breaking changes
+
+Modern bitcoinjs-lib uses `Uint8Array`, bigint output values and ESM/CJS entry points. Historical consumers expecting Node `Buffer`, number amounts, `TransactionBuilder`, or implicit historical signing defaults need explicit conversion/migration. BTG address parsing does not make an ordinary Bitcoin signature safe for BTG; transaction signing remains tied to ForkID79.
+
+The old package wired `equihashjs-verify` from a floating Git `master` dependency. Its historical `BlockGold.checkProofOfWork(validateSolution, network)` also returned target-only success when proof checking was disabled, before the BTG PoW fork, or when target comparison failed. An API result from those paths was not proof validation. The maintained proof adaptation checks solution width, index decoding/order/uniqueness, every byte of each collision, and the final zero hash using Core21's BTG header/personalization rules.
+
+Historical export inventory source: `references/historical-published/package/src/index.js`, `.d.ts` files and `package.json`; historical source: `references/historical/ts_src/index.ts`. Published artifact is pinned as package version 5.2.0. Current upstream base is the local 7.0.1 `source` checkout at the integration base recorded in Git.

@@ -3,10 +3,12 @@ import * as crypto from './crypto.js';
 import * as networks from './networks.js';
 import * as payments from './payments/index.js';
 import * as script from './script.js';
+import * as lwma from './lwma.js';
 
-export { address, crypto, networks, payments, script };
+export { address, crypto, networks, payments, script, lwma };
 
 export { Block } from './block.js';
+export { BlockGold } from './block_gold.js';
 /** @hidden */
 export { TaggedHashPrefix } from './crypto.js';
 export {
