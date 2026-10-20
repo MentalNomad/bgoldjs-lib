@@ -203,21 +203,37 @@ describe('BTG extended block headers', () => {
         'utf8',
       ).trim();
       const block = BlockGold.fromHex(hex);
-      const params = fixture.height < 14300 ? testnet.equihashLegacy : testnet.equihash;
+      const params =
+        fixture.height < 14300 ? testnet.equihashLegacy : testnet.equihash;
       const header = block.toBuffer(true).subarray(0, 140);
       assert.strictEqual(verifyEquihash(header, block.solution, params), true);
       const changed = Uint8Array.from(block.solution);
       changed[0] ^= 1;
       assert.strictEqual(verifyEquihash(header, changed, params), false);
-      assert.strictEqual(verifyEquihash(header, new Uint8Array(block.solution.length), params), false);
+      assert.strictEqual(
+        verifyEquihash(header, new Uint8Array(block.solution.length), params),
+        false,
+      );
       const indexBits = params.n / (params.k + 1) + 1;
-      const bits = Array.from(block.solution, byte => byte.toString(2).padStart(8, '0')).join('');
-      const reordered = bits.slice(indexBits, indexBits * 2) + bits.slice(0, indexBits) + bits.slice(indexBits * 2);
-      const swapped = Uint8Array.from({ length: block.solution.length }, (_, i) => parseInt(reordered.slice(i * 8, i * 8 + 8), 2));
+      const bits = Array.from(block.solution, byte =>
+        byte.toString(2).padStart(8, '0'),
+      ).join('');
+      const reordered =
+        bits.slice(indexBits, indexBits * 2) +
+        bits.slice(0, indexBits) +
+        bits.slice(indexBits * 2);
+      const swapped = Uint8Array.from(
+        { length: block.solution.length },
+        (_, i) => parseInt(reordered.slice(i * 8, i * 8 + 8), 2),
+      );
       assert.strictEqual(verifyEquihash(header, swapped, params), false);
-      assert.strictEqual(verifyEquihash(header, block.solution, {
-        ...params, person: params.person === 'ZcashPoW' ? 'BgoldPoW' : 'ZcashPoW',
-      }), false);
+      assert.strictEqual(
+        verifyEquihash(header, block.solution, {
+          ...params,
+          person: params.person === 'ZcashPoW' ? 'BgoldPoW' : 'ZcashPoW',
+        }),
+        false,
+      );
     }
   });
 
@@ -243,7 +259,7 @@ describe('BTG extended block headers', () => {
       );
       assert.throws(
         () => BlockGold.fromHex(hex.slice(0, 280) + 'fd6400' + hex.slice(282)),
-        /Noncanonical CompactSize/,
+        /Non.?canonical CompactSize/i,
       );
     }
   });

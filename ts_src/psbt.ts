@@ -139,6 +139,7 @@ export class Psbt {
   }
 
   static fromBuffer(buffer: Uint8Array, opts: PsbtOptsOptional = {}): Psbt {
+    checkPsbtFraming(buffer);
     const psbtBase = PsbtBase.fromBuffer(buffer, transactionFromBuffer);
     const psbt = new Psbt(opts, psbtBase);
     checkTxForDupeIns(psbt.__CACHE.__TX, psbt.__CACHE);
@@ -396,13 +397,19 @@ export class Psbt {
       this.__CACHE,
     );
     const c = this.__CACHE;
+    if (this.opts.network.forkId === Transaction.FORKID_BTG) {
+      // Public finalized fields can change between calls; derive the export
+      // and its fee from current authenticated data at each boundary.
+      inputFinalizeGetAmts(this.data.inputs, c.__TX.clone(), c, true);
+    }
     if (!disableFeeCheck) {
       checkFees(this, c, this.opts);
     }
-    if (c.__EXTRACTED_TX) return c.__EXTRACTED_TX;
+    if (c.__EXTRACTED_TX)
+      return Transaction.fromBuffer(c.__EXTRACTED_TX.toBuffer());
     const tx = c.__TX.clone();
     inputFinalizeGetAmts(this.data.inputs, tx, c, true);
-    return tx;
+    return Transaction.fromBuffer(tx.toBuffer());
   }
 
   getFeeRate(): number {
@@ -1218,6 +1225,38 @@ export class Psbt {
   }
 }
 
+/** Validate framing independently of bip174's field interpretation/order. */
+function checkPsbtFraming(buffer: Uint8Array): void {
+  const magic = Uint8Array.of(0x70, 0x73, 0x62, 0x74, 0xff);
+  if (
+    buffer.length < magic.length ||
+    tools.compare(buffer.subarray(0, 5), magic) !== 0
+  )
+    return; // Keep bip174's established invalid-magic diagnostic.
+  const reader = new BufferReader(buffer, 5);
+  function map(onField?: (key: Uint8Array, value: Uint8Array) => void): void {
+    while (true) {
+      const length = reader.readVarInt();
+      if (length === 0n) return;
+      const key = reader.readSlice(length);
+      // Key types themselves are CompactSize identifiers.
+      new BufferReader(key).readVarInt();
+      const value = reader.readVarSlice();
+      onField?.(key, value);
+    }
+  }
+  let unsigned: Transaction | undefined;
+  map((key, value) => {
+    if (key.length === 1 && key[0] === 0)
+      unsigned = Transaction.fromBuffer(value);
+  });
+  if (!unsigned) throw new Error('Format Error: Missing unsigned transaction');
+  for (let i = 0; i < unsigned.ins.length; i++) map();
+  for (let i = 0; i < unsigned.outs.length; i++) map();
+  if (reader.offset !== buffer.length)
+    throw new Error('Unexpected trailing PSBT data');
+}
+
 interface PsbtCache {
   __NON_WITNESS_UTXO_TX_CACHE: Transaction[];
   __NON_WITNESS_UTXO_BUF_CACHE: Uint8Array[];
@@ -1485,12 +1524,20 @@ function validateFinalizedBtgInput(
     }
   }
 
+  const redeemScript = isP2SHScript(prevout.script)
+    ? (input.redeemScript ?? redeemFromFinalScriptSig(input.finalScriptSig))
+    : input.redeemScript;
+  const usesWitnessScript =
+    isP2WSHScript(prevout.script) ||
+    (isP2SHScript(prevout.script) &&
+      redeemScript !== undefined &&
+      isP2WSHScript(redeemScript));
   const effectiveInput = Object.assign({}, input, {
-    redeemScript:
-      input.redeemScript ?? redeemFromFinalScriptSig(input.finalScriptSig),
-    witnessScript:
-      input.witnessScript ??
-      redeemFromFinalWitnessScript(input.finalScriptWitness),
+    redeemScript,
+    witnessScript: usesWitnessScript
+      ? (input.witnessScript ??
+        redeemFromFinalWitnessScript(input.finalScriptWitness))
+      : input.witnessScript,
   });
   const { script, isSegwit } = getScriptFromInput(
     inputIndex,
@@ -1822,6 +1869,10 @@ function getTxCacheValue<T extends TxCacheNumberKey>(
 ): bigint | number | undefined {
   if (!inputs.every(isFinalized))
     throw new Error(`PSBT must be finalized to calculate ${name}`);
+  if (c.__NETWORK.forkId === Transaction.FORKID_BTG) {
+    inputFinalizeGetAmts(inputs, c.__TX.clone(), c, true);
+    return c[key];
+  }
   if (key === '__FEE_RATE' && c.__FEE_RATE) return c.__FEE_RATE;
   if (key === '__FEE' && c.__FEE) return c.__FEE;
   let tx: Transaction;
@@ -1996,6 +2047,13 @@ function getHashForSig(
       'Taproot inputs are not supported on Bitcoin Gold networks',
     );
   }
+  if (isBtg)
+    checkBtgScriptMetadata(
+      prevout.script,
+      inputIndex,
+      input.redeemScript,
+      input.witnessScript,
+    );
 
   const { meaningfulScript, type } = getMeaningfulScript(
     prevout.script,
@@ -2358,6 +2416,31 @@ function getScriptFromInput(
   input: PsbtInput,
   cache: PsbtCache,
 ): GetScriptReturn {
+  if (cache.__NETWORK.forkId === Transaction.FORKID_BTG) {
+    const prevout = getUtxoForInput(inputIndex, input, cache);
+    if (!prevout) throw new Error(`Need a UTXO for input #${inputIndex}`);
+    checkBtgScriptMetadata(
+      prevout.script,
+      inputIndex,
+      input.redeemScript,
+      input.witnessScript,
+    );
+    const { meaningfulScript, type } = getMeaningfulScript(
+      prevout.script,
+      inputIndex,
+      'input',
+      input.redeemScript,
+      input.witnessScript,
+    );
+    const isP2SH = type === 'p2sh' || type === 'p2sh-p2wsh';
+    const isP2WSH = type === 'p2wsh' || type === 'p2sh-p2wsh';
+    return {
+      script: meaningfulScript,
+      isP2SH,
+      isP2WSH,
+      isSegwit: isP2WSH || isP2WPKH(meaningfulScript),
+    };
+  }
   const res: GetScriptReturn = {
     script: null,
     isSegwit: false,
@@ -2650,6 +2733,22 @@ function isPubkeyLike(buf: Uint8Array): boolean {
 
 function isSigLike(buf: Uint8Array): boolean {
   return bscript.isCanonicalScriptSignature(buf);
+}
+
+function checkBtgScriptMetadata(
+  prevoutScript: Uint8Array,
+  index: number,
+  redeemScript?: Uint8Array,
+  witnessScript?: Uint8Array,
+): void {
+  const isP2SH = isP2SHScript(prevoutScript);
+  if (redeemScript !== undefined && !isP2SH)
+    throw new Error(`Input #${index} has unrelated redeemScript metadata`);
+  const isP2WSH =
+    isP2WSHScript(prevoutScript) ||
+    (isP2SH && redeemScript !== undefined && isP2WSHScript(redeemScript));
+  if (witnessScript !== undefined && !isP2WSH)
+    throw new Error(`Input #${index} has unrelated witnessScript metadata`);
 }
 
 function getMeaningfulScript(
