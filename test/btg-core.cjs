@@ -152,6 +152,20 @@ async function run() {
       const independent = await rpc('signrawtransactionwithkey', unsignedHex, keys.map(k => k.toWIF()), corePrevouts([f]), name);
       assert.ok(independent.complete, JSON.stringify(independent));
       await allowed(independent.hex);
+      const scriptCode = f.witnessScript ||
+        (f.kind.includes('wpkh') ? payment('p2pkh').output : f.redeemScript || f.output.script);
+      const unsignedTx = sdk.Transaction.fromHex(unsignedHex);
+      const digest = unsignedTx.hashForGoldSignature(0, scriptCode, f.output.value, flag);
+      const coreTx = sdk.Transaction.fromHex(independent.hex);
+      const coreStack = coreTx.ins[0].witness.length
+        ? coreTx.ins[0].witness : sdk.script.decompile(coreTx.ins[0].script);
+      const coreSignatures = coreStack.filter(item => item instanceof Uint8Array && item[0] === 0x30 && item.length > 8);
+      assert.equal(coreSignatures.length, f.kind.includes('multisig') ? 2 : 1);
+      coreSignatures.forEach((sig, i) => {
+        const decoded = sdk.script.signature.decode(sig);
+        assert.equal(decoded.hashType, flag);
+        assert.ok(ecc.verify(digest, pubkeys[i], decoded.signature), 'independent Core signature verifies against SDK digest');
+      });
       const signed = sign(unsigned, [f], flag);
       const partials = signed.data.inputs[0].partialSig;
       assert.ok(partials.every(s => s.signature[s.signature.length - 1] === flag));
@@ -162,12 +176,21 @@ async function run() {
       assert.equal(roundtrip.toHex(), tx.toHex());
       const acceptance = await allowed(tx.toHex());
       records.cases.push({ form: f.kind, sighash: flag, txid: tx.getId(), accepted: acceptance.allowed, fee: signed.getFee().toString() });
-      records.independent.push({ form: f.kind, sighash: flag, funding: f.raw, unsigned: unsignedHex, core: independent.hex, sdk: tx.toHex() });
+      records.independent.push({ form: f.kind, sighash: flag, funding: f.raw, unsigned: unsignedHex,
+        scriptCode: hex(scriptCode), amount: f.output.value.toString(), digest: hex(digest),
+        core: independent.hex, sdk: tx.toHex() });
       await rejected(mutateSignature(tx, sig => { sig[sig.length - 1] &= ~0x40; return sig; }), `${f.kind}/${flag}: missing ForkID`);
       if (flag === 0x41) {
         const changed = sdk.Transaction.fromHex(tx.toHex()); changed.outs[0].value -= 1n;
         await rejected(changed.toHex(), `${f.kind}: changed ALL output`);
         await rejected(mutateSignature(tx, sig => { sig[sig.length - 3] ^= 1; return sig; }), `${f.kind}: changed signature`);
+        const wrongAmountHash = unsignedTx.hashForGoldSignature(0, scriptCode, f.output.value + 1n, flag);
+        const wrongAmountSig = sdk.script.signature.encode(ecc.sign(wrongAmountHash, keys[0].privateKey), flag);
+        await rejected(mutateSignature(tx, () => wrongAmountSig), `${f.kind}: wrong prevout amount`);
+        const wrongForkHash = unsignedTx.hashForWitnessV0(0, scriptCode, f.output.value, flag);
+        assert.notEqual(hex(wrongForkHash), hex(digest));
+        const wrongForkSig = sdk.script.signature.encode(ecc.sign(wrongForkHash, keys[0].privateKey), flag);
+        await rejected(mutateSignature(tx, () => wrongForkSig), `${f.kind}: wrong full ForkID with protected suffix`);
         broadcast = tx;
       }
     }
