@@ -28,6 +28,12 @@ import {
 import preFixtures from './fixtures/psbt.json';
 import taprootFixtures from './fixtures/p2tr.json';
 
+// The inherited PSBT vectors came from bip174 3.0.1, whose
+// keyValsOrEmptyToBuffer() appended an empty output map when the unsigned
+// transaction had no outputs. BIP174 requires zero maps then, so
+// test/fixtures/psbt.json removes only the proven trailing empty map; malformed
+// vectors remain malformed.
+
 // These inherited PSBT vectors describe Bitcoin transactions. Keep their explicit
 // network choice stable as the library's public default changes to Bitcoin Gold.
 const BITCOIN_PSBT_OPTIONS = { network: NETWORKS.bitcoin };
@@ -1291,22 +1297,20 @@ describe(`Psbt`, () => {
     it('fromBuffer returns Psbt type (not base class)', () => {
       const psbt = bitcoinPsbtFromBuffer(
         Buffer.from(
-          '70736274ff01000a01000000000000000000000000',
-          'hex', // cHNidP8BAAoBAAAAAAAAAAAAAAAA
+          '70736274ff01000a0100000000000000000000',
+          'hex', // cHNidP8BAAoBAAAAAAAAAAAAAA==
         ),
       );
       assert.strictEqual(psbt instanceof Psbt, true);
       assert.ok((psbt as any).__CACHE.__TX);
     });
     it('fromBase64 returns Psbt type (not base class)', () => {
-      const psbt = bitcoinPsbtFromBase64('cHNidP8BAAoBAAAAAAAAAAAAAAAA');
+      const psbt = bitcoinPsbtFromBase64('cHNidP8BAAoBAAAAAAAAAAAAAA==');
       assert.strictEqual(psbt instanceof Psbt, true);
       assert.ok((psbt as any).__CACHE.__TX);
     });
     it('fromHex returns Psbt type (not base class)', () => {
-      const psbt = bitcoinPsbtFromHex(
-        '70736274ff01000a01000000000000000000000000',
-      );
+      const psbt = bitcoinPsbtFromHex('70736274ff01000a0100000000000000000000');
       assert.strictEqual(psbt instanceof Psbt, true);
       assert.ok((psbt as any).__CACHE.__TX);
     });
