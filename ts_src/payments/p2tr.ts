@@ -1,4 +1,4 @@
-import { bitcoin as BITCOIN_NETWORK } from '../networks.js';
+import { defaultNetwork as BITCOIN_NETWORK } from '../networks.js';
 import * as bscript from '../script.js';
 import {
   isTaptree,
@@ -99,6 +99,9 @@ export function p2tr(a: Payment, opts?: PaymentOpts): Payment {
   });
 
   const network = a.network || BITCOIN_NETWORK;
+  if (network.forkId !== undefined) {
+    throw new Error('Taproot is not supported on Bitcoin Gold networks');
+  }
   const o: Payment = { name: 'p2tr', network };
 
   lazy.prop(o, 'address', () => {

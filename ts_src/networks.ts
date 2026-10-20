@@ -1,7 +1,5 @@
 /**
- * This module defines the network configurations for Bitcoin and its variants, including message prefixes,
- * Bech32 address format, BIP32 key derivation prefixes, and other address-related configurations.
- * It supports Bitcoin, Bitcoin testnet, and Bitcoin regtest networks.
+ * This module defines the network configurations supported by the library.
  *
  * Additional information on address prefixes can be found here:
  * - https://en.bitcoin.it/wiki/List_of_address_prefixes
@@ -15,6 +13,8 @@ export interface Network {
   pubKeyHash: number;
   scriptHash: number;
   wif: number;
+  /** BTG signature fork id. Set only on Bitcoin Gold networks. */
+  forkId?: number;
 }
 
 interface Bip32 {
@@ -22,9 +22,7 @@ interface Bip32 {
   private: number;
 }
 
-/**
- * Represents the Bitcoin network configuration.
- */
+/** Bitcoin network compatibility parameters. These do not activate BTG ForkID. */
 export const bitcoin: Network = {
   /**
    * The message prefix used for signing Bitcoin messages.
@@ -60,9 +58,7 @@ export const bitcoin: Network = {
    */
   wif: 0x80,
 };
-/**
- * Represents the regtest network configuration.
- */
+/** Bitcoin regtest compatibility parameters. */
 export const regtest: Network = {
   messagePrefix: '\x18Bitcoin Signed Message:\n',
   bech32: 'bcrt',
@@ -74,9 +70,7 @@ export const regtest: Network = {
   scriptHash: 0xc4,
   wif: 0xef,
 };
-/**
- * Represents the testnet network configuration.
- */
+/** Bitcoin testnet compatibility parameters. */
 export const testnet: Network = {
   messagePrefix: '\x18Bitcoin Signed Message:\n',
   bech32: 'tb',
@@ -88,3 +82,48 @@ export const testnet: Network = {
   scriptHash: 0xc4,
   wif: 0xef,
 };
+
+/** Bitcoin Gold mainnet. BTG ECDSA signatures require FORKID 79. */
+export const bitcoingold: Network = {
+  messagePrefix: '\x1dBitcoin Gold Signed Message:\n',
+  bech32: 'btg',
+  bip32: {
+    public: 0x0488b21e,
+    private: 0x0488ade4,
+  },
+  pubKeyHash: 0x26,
+  scriptHash: 0x17,
+  wif: 0x80,
+  forkId: 0x4f,
+};
+
+/** Bitcoin Gold Testnetv3. BTG ECDSA signatures require FORKID 79. */
+export const bitcoingoldtestnet: Network = {
+  messagePrefix: '\x1dBitcoin Gold Signed Message:\n',
+  bech32: 'tbtg',
+  bip32: {
+    public: 0x043587cf,
+    private: 0x04358394,
+  },
+  pubKeyHash: 0x6f,
+  scriptHash: 0xc4,
+  wif: 0xef,
+  forkId: 0x4f,
+};
+
+/** Bitcoin Gold regtest. Uses the BTG-specific `btgrt` witness HRP. */
+export const bitcoingoldregtest: Network = {
+  messagePrefix: '\x1dBitcoin Gold Signed Message:\n',
+  bech32: 'btgrt',
+  bip32: {
+    public: 0x043587cf,
+    private: 0x04358394,
+  },
+  pubKeyHash: 0x6f,
+  scriptHash: 0xc4,
+  wif: 0xef,
+  forkId: 0x4f,
+};
+
+/** Public payment, address, and PSBT APIs use BTG mainnet by default. */
+export const defaultNetwork = bitcoingold;

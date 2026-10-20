@@ -1,4 +1,4 @@
-import { bitcoin as BITCOIN_NETWORK } from '../networks.js';
+import { defaultNetwork as BITCOIN_NETWORK } from '../networks.js';
 import * as bscript from '../script.js';
 import { stacksEqual, BufferSchema } from '../types.js';
 import { Payment, PaymentOpts, Stack } from './index.js';

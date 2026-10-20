@@ -18,11 +18,11 @@ import {
 import { checkForInput, checkForOutput } from 'bip174';
 import { fromOutputScript, toOutputScript } from './address.js';
 import { cloneBuffer, reverseBuffer } from './bufferutils.js';
-import { bitcoin as btcNetwork, Network } from './networks.js';
+import { defaultNetwork, Network } from './networks.js';
 import * as payments from './payments/index.js';
 import { tapleafHash } from './payments/bip341.js';
 import * as bscript from './script.js';
-import { Output, Transaction } from './transaction.js';
+import { isValidBtgSighashType, Output, Transaction } from './transaction.js';
 import {
   toXOnly,
   tapScriptFinalizer,
@@ -82,7 +82,7 @@ const DEFAULT_OPTS: PsbtOpts = {
    * A bitcoinjs Network object. This is only used if you pass an `address`
    * parameter to addOutput. Otherwise it is not needed and can be left default.
    */
-  network: btcNetwork,
+  network: defaultNetwork,
   /**
    * When extractTransaction is called, the fee rate is checked.
    * THIS IS NOT TO BE RELIED ON.
@@ -155,11 +155,14 @@ export class Psbt {
   ) {
     // set defaults
     this.opts = Object.assign({}, DEFAULT_OPTS, opts);
+    check32Bit(this.opts.maximumFeeRate);
     this.__CACHE = {
       __NON_WITNESS_UTXO_TX_CACHE: [],
       __NON_WITNESS_UTXO_BUF_CACHE: [],
       __TX_IN_CACHE: {},
       __TX: (this.data.globalMap.unsignedTx as PsbtTransaction).tx,
+      __NETWORK: this.opts.network,
+      __BTG_VALIDATORS: new Map(),
       // Psbt's predecessor (TransactionBuilder - now removed) behavior
       // was to not confirm input values  before signing.
       // Even though we highly encourage people to get
@@ -230,7 +233,19 @@ export class Psbt {
   }
 
   combine(...those: Psbt[]): this {
+    if (
+      those.some(
+        other => this.opts.network.forkId !== other.opts.network.forkId,
+      )
+    ) {
+      throw new Error(
+        'Cannot combine PSBTs for different transaction networks',
+      );
+    }
     this.data.combine(...those.map(o => o.data));
+    this.__CACHE.__FEE = undefined;
+    this.__CACHE.__FEE_RATE = undefined;
+    this.__CACHE.__EXTRACTED_TX = undefined;
     return this;
   }
 
@@ -238,6 +253,7 @@ export class Psbt {
     // TODO: more efficient cloning
     const res = Psbt.fromBuffer(this.data.toBuffer());
     res.opts = JSON.parse(JSON.stringify(this.opts));
+    res.__CACHE.__NETWORK = res.opts.network;
     return res;
   }
 
@@ -337,6 +353,16 @@ export class Psbt {
       const script = toOutputScript(address, network);
       outputData = Object.assign({}, outputData, { script });
     }
+    const outputScript = (outputData as any).script as Uint8Array | undefined;
+    if (
+      this.opts.network.forkId === Transaction.FORKID_BTG &&
+      outputScript &&
+      isP2TR(outputScript)
+    ) {
+      throw new Error(
+        'Taproot outputs are not supported on Bitcoin Gold networks',
+      );
+    }
     checkTaprootOutputFields(outputData, outputData, 'addOutput');
 
     const c = this.__CACHE;
@@ -349,6 +375,26 @@ export class Psbt {
 
   extractTransaction(disableFeeCheck?: boolean): Transaction {
     if (!this.data.inputs.every(isFinalized)) throw new Error('Not finalized');
+    if (this.opts.network.forkId === Transaction.FORKID_BTG) {
+      this.data.inputs.forEach((_, inputIndex) => {
+        const validator = this.__CACHE.__BTG_VALIDATORS.get(inputIndex);
+        if (!validator) {
+          throw new Error(
+            `BTG input #${inputIndex} must be validated before extraction`,
+          );
+        }
+        if (!this.validateSignaturesOfInput(inputIndex, validator)) {
+          throw new Error(
+            `BTG input #${inputIndex} signature validation failed`,
+          );
+        }
+      });
+    }
+    checkFinalizedBtgSignatures(
+      this.data.inputs,
+      this.opts.network,
+      this.__CACHE,
+    );
     const c = this.__CACHE;
     if (!disableFeeCheck) {
       checkFees(this, c, this.opts);
@@ -388,13 +434,15 @@ export class Psbt {
     finalScriptsFunc?: FinalScriptsFunc | FinalTaprootScriptsFunc,
   ): this {
     const input = checkForInput(this.data.inputs, inputIndex);
-    if (isTaprootInput(input))
+    if (isTaprootInput(input)) {
+      assertNoBtgTaproot(this.opts.network);
       return this._finalizeTaprootInput(
         inputIndex,
         input,
         undefined,
         finalScriptsFunc as FinalTaprootScriptsFunc,
       );
+    }
     return this._finalizeInput(
       inputIndex,
       input,
@@ -407,6 +455,7 @@ export class Psbt {
     tapLeafHashToFinalize?: Uint8Array,
     finalScriptsFunc: FinalTaprootScriptsFunc = tapScriptFinalizer,
   ): this {
+    assertNoBtgTaproot(this.opts.network);
     const input = checkForInput(this.data.inputs, inputIndex);
     if (isTaprootInput(input))
       return this._finalizeTaprootInput(
@@ -431,6 +480,7 @@ export class Psbt {
     if (!script) throw new Error(`No script found for input #${inputIndex}`);
 
     checkPartialSigSighashes(input);
+    checkPartialBtgSignatures(input, this.opts.network);
 
     const { finalScriptSig, finalScriptWitness } = finalScriptsFunc(
       inputIndex,
@@ -540,13 +590,31 @@ export class Psbt {
     pubkey?: Uint8Array,
   ): boolean {
     const input = this.data.inputs[inputIndex];
-    if (isTaprootInput(input))
+    if (isTaprootInput(input)) {
+      assertNoBtgTaproot(this.opts.network);
       return this.validateSignaturesOfTaprootInput(
         inputIndex,
         validator,
         pubkey,
       );
-
+    }
+    if (this.opts.network.forkId === Transaction.FORKID_BTG) {
+      const isFinalized = !!(
+        input?.finalScriptSig || input?.finalScriptWitness
+      );
+      const valid = isFinalized
+        ? validateFinalizedBtgInput(
+            inputIndex,
+            input,
+            this.__CACHE.__TX,
+            this.__CACHE,
+            validator,
+          )
+        : this._validateSignaturesOfInput(inputIndex, validator, pubkey);
+      if (valid) this.__CACHE.__BTG_VALIDATORS.set(inputIndex, validator);
+      else this.__CACHE.__BTG_VALIDATORS.delete(inputIndex);
+      return valid;
+    }
     return this._validateSignaturesOfInput(inputIndex, validator, pubkey);
   }
 
@@ -652,10 +720,7 @@ export class Psbt {
     return validationResultCount > 0;
   }
 
-  signAllInputsHD(
-    hdKeyPair: HDSigner,
-    sighashTypes: number[] = [Transaction.SIGHASH_ALL],
-  ): this {
+  signAllInputsHD(hdKeyPair: HDSigner, sighashTypes?: number[]): this {
     if (!hdKeyPair || !hdKeyPair.publicKey || !hdKeyPair.fingerprint) {
       throw new Error('Need HDSigner to sign input');
     }
@@ -677,7 +742,7 @@ export class Psbt {
 
   signAllInputsHDAsync(
     hdKeyPair: HDSigner | HDSignerAsync,
-    sighashTypes: number[] = [Transaction.SIGHASH_ALL],
+    sighashTypes?: number[],
   ): Promise<void> {
     return new Promise((resolve, reject): any => {
       if (!hdKeyPair || !hdKeyPair.publicKey || !hdKeyPair.fingerprint) {
@@ -710,7 +775,7 @@ export class Psbt {
   signInputHD(
     inputIndex: number,
     hdKeyPair: HDSigner,
-    sighashTypes: number[] = [Transaction.SIGHASH_ALL],
+    sighashTypes?: number[],
   ): this {
     if (!hdKeyPair || !hdKeyPair.publicKey || !hdKeyPair.fingerprint) {
       throw new Error('Need HDSigner to sign input');
@@ -727,7 +792,7 @@ export class Psbt {
   signInputHDAsync(
     inputIndex: number,
     hdKeyPair: HDSigner | HDSignerAsync,
-    sighashTypes: number[] = [Transaction.SIGHASH_ALL],
+    sighashTypes?: number[],
   ): Promise<void> {
     return new Promise((resolve, reject): any => {
       if (!hdKeyPair || !hdKeyPair.publicKey || !hdKeyPair.fingerprint) {
@@ -812,6 +877,7 @@ export class Psbt {
     const input = checkForInput(this.data.inputs, inputIndex);
 
     if (isTaprootInput(input)) {
+      assertNoBtgTaproot(this.opts.network);
       return this._signTaprootInput(
         inputIndex,
         input,
@@ -829,6 +895,7 @@ export class Psbt {
     tapLeafHashToSign?: Uint8Array,
     sighashTypes?: number[],
   ): this {
+    assertNoBtgTaproot(this.opts.network);
     if (!keyPair || !keyPair.publicKey)
       throw new Error('Need Signer to sign input');
     const input = checkForInput(this.data.inputs, inputIndex);
@@ -847,7 +914,7 @@ export class Psbt {
   private _signInput(
     inputIndex: number,
     keyPair: Signer,
-    sighashTypes: number[] = [Transaction.SIGHASH_ALL],
+    sighashTypes?: number[],
   ): this {
     const { hash, sighashType } = getHashAndSighashType(
       this.data.inputs,
@@ -927,7 +994,8 @@ export class Psbt {
         throw new Error('Need Signer to sign input');
 
       const input = checkForInput(this.data.inputs, inputIndex);
-      if (isTaprootInput(input))
+      if (isTaprootInput(input)) {
+        assertNoBtgTaproot(this.opts.network);
         return this._signTaprootInputAsync(
           inputIndex,
           input,
@@ -935,6 +1003,7 @@ export class Psbt {
           undefined,
           sighashTypes,
         );
+      }
 
       return this._signInputAsync(inputIndex, keyPair, sighashTypes);
     });
@@ -947,6 +1016,7 @@ export class Psbt {
     sighashTypes?: number[],
   ): Promise<void> {
     return Promise.resolve().then(() => {
+      assertNoBtgTaproot(this.opts.network);
       if (!keyPair || !keyPair.publicKey)
         throw new Error('Need Signer to sign input');
 
@@ -967,7 +1037,7 @@ export class Psbt {
   private _signInputAsync(
     inputIndex: number,
     keyPair: Signer | SignerAsync,
-    sighashTypes: number[] = [Transaction.SIGHASH_ALL],
+    sighashTypes?: number[],
   ): Promise<void> {
     const { hash, sighashType } = getHashAndSighashType(
       this.data.inputs,
@@ -1111,6 +1181,11 @@ export class Psbt {
         inputIndex,
       );
     }
+    if (updateData.nonWitnessUtxo || updateData.witnessUtxo) {
+      this.__CACHE.__FEE = undefined;
+      this.__CACHE.__FEE_RATE = undefined;
+      this.__CACHE.__EXTRACTED_TX = undefined;
+    }
     return this;
   }
 
@@ -1148,6 +1223,9 @@ interface PsbtCache {
   __NON_WITNESS_UTXO_BUF_CACHE: Uint8Array[];
   __TX_IN_CACHE: { [index: string]: number };
   __TX: Transaction;
+  __NETWORK: Network;
+  /** Validator callbacks are rerun against current finalized data on extraction. */
+  __BTG_VALIDATORS: Map<number, ValidateSigFunction>;
   __FEE_RATE?: number;
   __FEE?: bigint;
   __EXTRACTED_TX?: Transaction;
@@ -1347,6 +1425,256 @@ function isFinalized(input: PsbtInput): boolean {
   return !!input.finalScriptSig || !!input.finalScriptWitness;
 }
 
+function assertNoBtgTaproot(network: Network): void {
+  if (network.forkId !== undefined) {
+    throw new Error(
+      'Taproot signing is not supported on Bitcoin Gold networks',
+    );
+  }
+}
+
+function checkPartialBtgSignatures(input: PsbtInput, network: Network): void {
+  if (network.forkId === undefined) return;
+  if (network.forkId !== Transaction.FORKID_BTG) {
+    throw new Error(`Unsupported transaction fork id: ${network.forkId}`);
+  }
+  if (isTaprootInput(input)) assertNoBtgTaproot(network);
+  for (const partialSig of input.partialSig || []) {
+    const { hashType } = bscript.signature.decode(partialSig.signature);
+    if (!isValidBtgSighashType(hashType)) {
+      throw new Error(
+        'BTG ECDSA signatures must use a supported FORKID sighash',
+      );
+    }
+  }
+}
+
+function validateFinalizedBtgInput(
+  inputIndex: number,
+  input: PsbtInput | undefined,
+  _unsignedTx: Transaction,
+  cache: PsbtCache,
+  validator: ValidateSigFunction,
+): boolean {
+  if (!input) throw new Error(`Input #${inputIndex} does not exist`);
+  if (typeof validator !== 'function')
+    throw new Error('Need validator function to validate signatures');
+  if (!input.finalScriptSig && !input.finalScriptWitness)
+    throw new Error('No finalized signatures to validate');
+
+  const prevout = getUtxoForInput(inputIndex, input, cache);
+  if (!prevout) throw new Error(`Need a UTXO for input #${inputIndex}`);
+  if (isP2TR(prevout.script)) {
+    throw new Error(
+      'Taproot inputs are not supported on Bitcoin Gold networks',
+    );
+  }
+
+  const scriptSigStack = input.finalScriptSig
+    ? bscript.decompile(input.finalScriptSig)
+    : [];
+  if (input.finalScriptSig && !scriptSigStack)
+    throw new Error(`Input #${inputIndex} has a malformed final scriptSig`);
+  let witnessStack: Uint8Array[] = [];
+  if (input.finalScriptWitness) {
+    try {
+      witnessStack = scriptWitnessToWitnessStack(input.finalScriptWitness);
+    } catch {
+      throw new Error(`Input #${inputIndex} has a malformed final witness`);
+    }
+  }
+
+  const effectiveInput = Object.assign({}, input, {
+    redeemScript:
+      input.redeemScript ?? redeemFromFinalScriptSig(input.finalScriptSig),
+    witnessScript:
+      input.witnessScript ??
+      redeemFromFinalWitnessScript(input.finalScriptWitness),
+  });
+  const { script, isSegwit } = getScriptFromInput(
+    inputIndex,
+    effectiveInput,
+    cache,
+  );
+  if (!script) throw new Error(`No script found for input #${inputIndex}`);
+  const { meaningfulScript, type } = getMeaningfulScript(
+    prevout.script,
+    inputIndex,
+    'input',
+    effectiveInput.redeemScript,
+    effectiveInput.witnessScript,
+  );
+
+  const stack = (scriptSigStack || []).slice();
+  if (isP2SHScript(prevout.script)) {
+    const redeemScript = effectiveInput.redeemScript;
+    const last = stack.pop();
+    if (
+      !redeemScript ||
+      !(last instanceof Uint8Array) ||
+      tools.compare(last, redeemScript) !== 0
+    ) {
+      throw new Error(
+        `Input #${inputIndex} has an invalid P2SH final scriptSig`,
+      );
+    }
+  }
+
+  let signatureItems: Array<Uint8Array | number>;
+  if (isSegwit) {
+    if (stack.length !== 0)
+      throw new Error(`Input #${inputIndex} has unexpected scriptSig data`);
+    if (type === 'p2wsh' || type === 'p2sh-p2wsh') {
+      const last = witnessStack.pop();
+      if (
+        !effectiveInput.witnessScript ||
+        !last ||
+        tools.compare(last, effectiveInput.witnessScript) !== 0
+      ) {
+        throw new Error(
+          `Input #${inputIndex} has an invalid final witness script`,
+        );
+      }
+    }
+    signatureItems = witnessStack;
+  } else {
+    if (witnessStack.length !== 0)
+      throw new Error(`Input #${inputIndex} has unexpected witness data`);
+    signatureItems = stack;
+  }
+
+  const scriptType = classifyScript(meaningfulScript);
+  let signatures: Uint8Array[];
+  let pubkeys: Uint8Array[];
+  let isMultisig = false;
+  let requiredSignatures = 1;
+  if (scriptType === 'pubkeyhash' || scriptType === 'witnesspubkeyhash') {
+    if (
+      signatureItems.length !== 2 ||
+      !(signatureItems[0] instanceof Uint8Array) ||
+      !(signatureItems[1] instanceof Uint8Array)
+    ) {
+      throw new Error(`Input #${inputIndex} has an invalid pubkey-hash stack`);
+    }
+    signatures = [signatureItems[0]];
+    pubkeys = [signatureItems[1]];
+  } else if (scriptType === 'pubkey') {
+    const p2pk = payments.p2pk({ output: meaningfulScript });
+    if (
+      signatureItems.length !== 1 ||
+      !(signatureItems[0] instanceof Uint8Array) ||
+      !p2pk.pubkey
+    ) {
+      throw new Error(`Input #${inputIndex} has an invalid pubkey stack`);
+    }
+    signatures = [signatureItems[0]];
+    pubkeys = [p2pk.pubkey];
+  } else if (scriptType === 'multisig') {
+    const p2ms = payments.p2ms({ output: meaningfulScript });
+    if (
+      signatureItems[0] !== 0 ||
+      !p2ms.m ||
+      !p2ms.pubkeys ||
+      signatureItems.length - 1 < p2ms.m ||
+      signatureItems.length - 1 > p2ms.pubkeys.length ||
+      signatureItems.slice(1).some(item => !(item instanceof Uint8Array))
+    ) {
+      throw new Error(`Input #${inputIndex} has an invalid multisig stack`);
+    }
+    signatures = signatureItems.slice(1) as Uint8Array[];
+    pubkeys = p2ms.pubkeys;
+    isMultisig = true;
+    requiredSignatures = p2ms.m;
+  } else {
+    throw new Error(`Input #${inputIndex} uses an unsupported BTG script`);
+  }
+
+  if (signatures.length < requiredSignatures)
+    throw new Error(`Input #${inputIndex} has too few signatures`);
+
+  let nextPubkey = 0;
+  for (const encodedSignature of signatures) {
+    const decoded = bscript.signature.decode(encodedSignature);
+    if (!isValidBtgSighashType(decoded.hashType)) {
+      throw new Error(
+        `Input #${inputIndex} has a signature without a supported BTG FORKID sighash`,
+      );
+    }
+    if (
+      input.sighashType !== undefined &&
+      input.sighashType !== decoded.hashType
+    ) {
+      throw new Error(
+        `Input #${inputIndex} signature sighash does not match metadata`,
+      );
+    }
+    const { hash, script: signingScript } = getHashForSig(
+      inputIndex,
+      Object.assign({}, input, { sighashType: decoded.hashType }),
+      cache,
+      true,
+    );
+
+    let matched = false;
+    const candidateStart = isMultisig ? nextPubkey : 0;
+    for (let i = candidateStart; i < pubkeys.length; i++) {
+      const pubkey = pubkeys[i];
+      checkScriptForPubkey(pubkey, signingScript, 'verify');
+      if (validator(pubkey, hash, decoded.signature)) {
+        matched = true;
+        if (isMultisig) nextPubkey = i + 1;
+        break;
+      }
+      if (!isMultisig) break;
+    }
+    if (!matched) return false;
+  }
+  return true;
+}
+
+function checkFinalizedBtgSignatures(
+  inputs: PsbtInput[],
+  network: Network,
+  cache: PsbtCache,
+): void {
+  if (network.forkId === undefined) return;
+  if (network.forkId !== Transaction.FORKID_BTG) {
+    throw new Error(`Unsupported transaction fork id: ${network.forkId}`);
+  }
+  inputs.forEach((input, inputIndex) => {
+    if (isTaprootInput(input)) assertNoBtgTaproot(network);
+    const prevout = getUtxoForInput(inputIndex, input, cache);
+    if (prevout && isP2TR(prevout.script)) {
+      throw new Error(
+        'Taproot inputs are not supported on Bitcoin Gold networks',
+      );
+    }
+    const scriptItems = input.finalScriptSig
+      ? bscript.decompile(input.finalScriptSig) || []
+      : [];
+    const witnessItems = input.finalScriptWitness
+      ? scriptWitnessToWitnessStack(input.finalScriptWitness)
+      : [];
+    for (const item of scriptItems.concat(witnessItems)) {
+      if (!(item instanceof Uint8Array)) continue;
+      if (!bscript.isCanonicalScriptSignature(item)) {
+        if (item[0] === 0x30) {
+          throw new Error(
+            `Input #${inputIndex} has a malformed finalized signature`,
+          );
+        }
+        continue;
+      }
+      const { hashType } = bscript.signature.decode(item);
+      if (!isValidBtgSighashType(hashType)) {
+        throw new Error(
+          `Input #${inputIndex} has a finalized signature without a supported BTG FORKID sighash`,
+        );
+      }
+    }
+  });
+}
+
 function bip32DerivationIsMine(
   root: HDSigner,
 ): (d: Bip32Derivation) => boolean {
@@ -1370,10 +1698,13 @@ function check32Bit(num: number): void {
 }
 
 function checkFees(psbt: Psbt, cache: PsbtCache, opts: PsbtOpts): void {
-  const feeRate = cache.__FEE_RATE || psbt.getFeeRate();
+  psbt.getFee();
+  const fee = cache.__FEE!;
+  const feeRate = Number(fee) / cache.__EXTRACTED_TX!.virtualSize();
   const vsize = cache.__EXTRACTED_TX!.virtualSize();
-  const satoshis = feeRate * vsize;
-  if (feeRate >= opts.maximumFeeRate) {
+  const satoshis = Number(fee);
+  const maxFee = BigInt(opts.maximumFeeRate) * BigInt(vsize);
+  if (fee >= maxFee) {
     throw new Error(
       `Warning: You are paying around ${(satoshis / 1e8).toFixed(8)} in ` +
         `fees, which is ${feeRate} satoshi per byte for a transaction ` +
@@ -1597,7 +1928,7 @@ function getHashAndSighashType(
   inputIndex: number,
   pubkey: Uint8Array,
   cache: PsbtCache,
-  sighashTypes: number[],
+  sighashTypes?: number[],
 ): {
   hash: Uint8Array;
   sighashType: number;
@@ -1629,35 +1960,37 @@ function getHashForSig(
   sighashType: number;
 } {
   const unsignedTx = cache.__TX;
-  const sighashType = input.sighashType || Transaction.SIGHASH_ALL;
-  checkSighashTypeAllowed(sighashType, sighashTypes);
+  const network = cache.__NETWORK;
+  if (
+    network.forkId !== undefined &&
+    network.forkId !== Transaction.FORKID_BTG
+  ) {
+    throw new Error(`Unsupported transaction fork id: ${network.forkId}`);
+  }
+  const isBtg = network.forkId === Transaction.FORKID_BTG;
+  const defaultSighashType = isBtg
+    ? Transaction.SIGHASH_ALL | Transaction.SIGHASH_FORKID
+    : Transaction.SIGHASH_ALL;
+  const sighashType = input.sighashType ?? defaultSighashType;
+  const allowedSighashTypes =
+    sighashTypes ?? (forValidate ? undefined : [defaultSighashType]);
+  checkSighashTypeAllowed(sighashType, allowedSighashTypes);
+  if (isBtg && !isValidBtgSighashType(sighashType)) {
+    throw new Error(
+      `Input #${inputIndex} must use a supported BTG FORKID sighash type`,
+    );
+  }
+  if (!isBtg && (sighashType & Transaction.SIGHASH_FORKID) !== 0) {
+    throw new Error('FORKID sighash types are supported only on BTG networks');
+  }
 
   let hash: Uint8Array;
-  let prevout: Output;
-
-  if (input.nonWitnessUtxo) {
-    const nonWitnessUtxoTx = nonWitnessUtxoTxFromCache(
-      cache,
-      input,
-      inputIndex,
+  const prevout = getUtxoForInput(inputIndex, input, cache);
+  if (!prevout) throw new Error('Need a Utxo input item for signing');
+  if (isBtg && isP2TR(prevout.script)) {
+    throw new Error(
+      'Taproot inputs are not supported on Bitcoin Gold networks',
     );
-
-    const prevoutHash = unsignedTx.ins[inputIndex].hash;
-    const utxoHash = nonWitnessUtxoTx.getHash();
-
-    // If a non-witness UTXO is provided, its hash must match the hash specified in the prevout
-    if (tools.compare(prevoutHash, utxoHash) !== 0) {
-      throw new Error(
-        `Non-witness UTXO hash for input #${inputIndex} doesn't match the hash specified in the prevout`,
-      );
-    }
-
-    const prevoutIndex = unsignedTx.ins[inputIndex].index;
-    prevout = nonWitnessUtxoTx.outs[prevoutIndex] as Output;
-  } else if (input.witnessUtxo) {
-    prevout = input.witnessUtxo;
-  } else {
-    throw new Error('Need a Utxo input item for signing');
   }
 
   const { meaningfulScript, type } = getMeaningfulScript(
@@ -1668,7 +2001,44 @@ function getHashForSig(
     input.witnessScript,
   );
 
-  if (['p2sh-p2wsh', 'p2wsh'].indexOf(type) >= 0) {
+  if (isBtg) {
+    if (['nonstandard'].includes(classifyScript(meaningfulScript))) {
+      throw new Error(
+        `Input #${inputIndex} uses an unsupported BTG signing script`,
+      );
+    }
+    if (['p2sh-p2wsh', 'p2wsh'].indexOf(type) >= 0) {
+      hash = unsignedTx.hashForGoldSignature(
+        inputIndex,
+        meaningfulScript,
+        prevout.value,
+        sighashType,
+      );
+    } else if (isP2WPKH(meaningfulScript)) {
+      const signingScript = payments.p2pkh({
+        hash: meaningfulScript.slice(2),
+      }).output!;
+      hash = unsignedTx.hashForGoldSignature(
+        inputIndex,
+        signingScript,
+        prevout.value,
+        sighashType,
+      );
+    } else {
+      if (input.nonWitnessUtxo === undefined) {
+        throw new Error(
+          `Input #${inputIndex} has witnessUtxo but non-segwit script: ` +
+            `${tools.toHex(meaningfulScript)}`,
+        );
+      }
+      hash = unsignedTx.hashForGoldSignature(
+        inputIndex,
+        meaningfulScript,
+        prevout.value,
+        sighashType,
+      );
+    }
+  } else if (['p2sh-p2wsh', 'p2wsh'].indexOf(type) >= 0) {
     hash = unsignedTx.hashForWitnessV0(
       inputIndex,
       meaningfulScript,
@@ -1718,6 +2088,44 @@ function getHashForSig(
     sighashType,
     hash,
   };
+}
+
+function getUtxoForInput(
+  inputIndex: number,
+  input: PsbtInput,
+  cache: PsbtCache,
+): Output | undefined {
+  if (input.nonWitnessUtxo) {
+    const nonWitnessUtxoTx = nonWitnessUtxoTxFromCache(
+      cache,
+      input,
+      inputIndex,
+    );
+    const txInput = cache.__TX.ins[inputIndex];
+    if (!txInput) throw new Error(`Input index ${inputIndex} is out of range`);
+    if (tools.compare(txInput.hash, nonWitnessUtxoTx.getHash()) !== 0) {
+      throw new Error(
+        `Non-witness UTXO hash for input #${inputIndex} doesn't match the hash specified in the prevout`,
+      );
+    }
+    const prevout = nonWitnessUtxoTx.outs[txInput.index];
+    if (!prevout) {
+      throw new Error(
+        `Non-witness UTXO for input #${inputIndex} has no output #${txInput.index}`,
+      );
+    }
+    if (
+      input.witnessUtxo &&
+      (input.witnessUtxo.value !== prevout.value ||
+        tools.compare(input.witnessUtxo.script, prevout.script) !== 0)
+    ) {
+      throw new Error(
+        `Witness UTXO for input #${inputIndex} doesn't match the non-witness UTXO`,
+      );
+    }
+    return prevout;
+  }
+  return input.witnessUtxo;
 }
 
 function getAllTaprootHashesForSigValidation(
@@ -1946,7 +2354,6 @@ function getScriptFromInput(
   input: PsbtInput,
   cache: PsbtCache,
 ): GetScriptReturn {
-  const unsignedTx = cache.__TX;
   const res: GetScriptReturn = {
     script: null,
     isSegwit: false,
@@ -1960,17 +2367,8 @@ function getScriptFromInput(
   } else if (input.redeemScript) {
     res.script = input.redeemScript;
   } else {
-    if (input.nonWitnessUtxo) {
-      const nonWitnessUtxoTx = nonWitnessUtxoTxFromCache(
-        cache,
-        input,
-        inputIndex,
-      );
-      const prevoutIndex = unsignedTx.ins[inputIndex].index;
-      res.script = nonWitnessUtxoTx.outs[prevoutIndex].script;
-    } else if (input.witnessUtxo) {
-      res.script = input.witnessUtxo.script;
-    }
+    const prevout = getUtxoForInput(inputIndex, input, cache);
+    if (prevout) res.script = prevout.script;
   }
   if (input.witnessScript || isP2WPKH(res.script!)) {
     res.isSegwit = true;
@@ -2061,6 +2459,8 @@ function scriptWitnessToWitnessStack(buffer: Uint8Array): Uint8Array[] {
 
 function sighashTypeToString(sighashType: number): string {
   let text =
+    sighashType & Transaction.SIGHASH_FORKID ? 'SIGHASH_FORKID | ' : '';
+  text +=
     sighashType & Transaction.SIGHASH_ANYONECANPAY
       ? 'SIGHASH_ANYONECANPAY | '
       : '';
@@ -2126,14 +2526,9 @@ function inputFinalizeGetAmts(
         input.finalScriptWitness,
       );
     }
-    if (input.witnessUtxo) {
-      inputAmount += input.witnessUtxo.value;
-    } else if (input.nonWitnessUtxo) {
-      const nwTx = nonWitnessUtxoTxFromCache(cache, input, idx);
-      const vout = tx.ins[idx].index;
-      const out = nwTx.outs[vout] as Output;
-      inputAmount += out.value;
-    }
+    const prevout = getUtxoForInput(idx, input, cache);
+    if (!prevout) throw new Error(`Need a Utxo input item for input #${idx}`);
+    inputAmount += prevout.value;
   });
   const outputAmount = (tx.outs as Output[]).reduce(
     (total, o) => total + o.value,
@@ -2146,7 +2541,7 @@ function inputFinalizeGetAmts(
   const bytes = tx.virtualSize();
   cache.__FEE = fee;
   cache.__EXTRACTED_TX = tx;
-  cache.__FEE_RATE = Math.floor(Number(fee / BigInt(bytes)));
+  cache.__FEE_RATE = Math.floor(Number(fee) / bytes);
 }
 
 function nonWitnessUtxoTxFromCache(
@@ -2175,22 +2570,9 @@ function getScriptAndAmountFromUtxo(
   input: PsbtInput,
   cache: PsbtCache,
 ): { script: Uint8Array; value: bigint } {
-  if (input.witnessUtxo !== undefined) {
-    return {
-      script: input.witnessUtxo.script,
-      value: input.witnessUtxo.value,
-    };
-  } else if (input.nonWitnessUtxo !== undefined) {
-    const nonWitnessUtxoTx = nonWitnessUtxoTxFromCache(
-      cache,
-      input,
-      inputIndex,
-    );
-    const o = nonWitnessUtxoTx.outs[cache.__TX.ins[inputIndex].index];
-    return { script: o.script, value: o.value };
-  } else {
-    throw new Error("Can't find pubkey in input without Utxo data");
-  }
+  const prevout = getUtxoForInput(inputIndex, input, cache);
+  if (!prevout) throw new Error("Can't find pubkey in input without Utxo data");
+  return prevout;
 }
 
 function pubkeyInInput(
