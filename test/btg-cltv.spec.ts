@@ -142,6 +142,38 @@ describe('Bitcoin Gold CLTV multisig payments and PSBT', () => {
     );
   });
 
+  it('checks integer multisig thresholds and consensus key counts before creating addresses', () => {
+    for (const factory of [payments.p2ms, payments.p2cltvms]) {
+      for (const m of [0, -1, 1.5, 21, NaN, Infinity]) {
+        assert.throws(() =>
+          factory({ locktime: 1, m, pubkeys: multisig.pubkeys }),
+        );
+      }
+      for (const n of [0, -1, 1.5, 21]) {
+        assert.throws(() =>
+          factory({ locktime: 1, m: 1, n, pubkeys: multisig.pubkeys }),
+        );
+      }
+      assert.throws(() =>
+        factory({
+          locktime: 1,
+          m: 1,
+          pubkeys: Array(21).fill(keyPair.publicKey),
+        }),
+      );
+      const max = factory({
+        locktime: 1,
+        m: 20,
+        n: 20,
+        pubkeys: Array(20).fill(keyPair.publicKey),
+      });
+      const parsed = factory({ output: max.output! });
+      assert.strictEqual(parsed.m, 20);
+      assert.strictEqual(parsed.n, 20);
+      assert.ok(payments.p2wsh({ redeem: max }).address);
+    }
+  });
+
   for (const wrap of ['p2sh', 'p2wsh', 'p2sh-p2wsh'] as const) {
     for (const sighashType of [0x41, 0x42, 0x43, 0xc1, 0xc2, 0xc3]) {
       it(`signs, finalizes, imports and revalidates ${wrap} CLTV multisig with ${sighashType.toString(16)}`, () => {
