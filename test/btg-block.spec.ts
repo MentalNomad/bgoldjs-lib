@@ -22,6 +22,10 @@ const fixtures = [
 ];
 const testnet = {
   forkHeight: 1,
+  powLimit:
+    '0x0007ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff',
+  powLimitLegacy:
+    '0x00000000ffffffffffffffffffffffffffffffffffffffffffffffffffffffff',
   equihashForkHeight: 14300,
   equihashLegacy: { n: 200, k: 9, person: 'ZcashPoW' as const },
   equihash: { n: 144, k: 5, person: 'BgoldPoW' as const },
@@ -36,14 +40,96 @@ describe('BTG extended block headers', () => {
       ).trim();
       const block = BlockGold.fromHex(hex);
       assert.strictEqual(block.height, fixture.height);
-      assert.strictEqual(block.getId({ forkHeight: 1 }), fixture.id);
+      assert.strictEqual(block.getId(testnet), fixture.id);
       assert.strictEqual(block.toHex(true), hex.toLowerCase());
       assert.strictEqual(block.checkProofOfWork(true, testnet), true);
     });
   }
 
+  it('verifies Core21 regtest Equihash parameter changes and rejects mutations', () => {
+    const regtest = {
+      forkHeight: 2000,
+      powLimit:
+        '0x7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff',
+      powLimitLegacy:
+        '0x7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff',
+      equihashForkHeight: 2001,
+      equihashLegacy: { n: 48, k: 5, person: 'ZcashPoW' as const },
+      equihash: { n: 96, k: 5, person: 'BgoldPoW' as const },
+    };
+    for (const [height, params] of [
+      [2000, regtest.equihashLegacy],
+      [2001, regtest.equihash],
+      [2002, regtest.equihash],
+    ] as const) {
+      const hex = readFileSync(
+        new URL(
+          `./fixtures/btg-headers/regtest-core21/regtest-header-${height}.hex`,
+          import.meta.url,
+        ),
+        'utf8',
+      ).trim();
+      const block = BlockGold.fromHex(hex);
+      assert.strictEqual(block.height, height);
+      assert.strictEqual(block.checkProofOfWork(true, regtest), true);
+      block.solution = new Uint8Array(block.solution);
+      block.solution[0] ^= 1;
+      assert.strictEqual(block.checkProofOfWork(true, regtest), false);
+      assert.strictEqual(params.n, height === 2000 ? 48 : 96);
+    }
+  });
+
   it('rejects a Bitcoin-format 80-byte header as BTG data', () => {
     assert.throws(() => BlockGold.fromBuffer(new Uint8Array(80)), /140 bytes/);
+  });
+
+  it('rejects targets above the pre-BTG proof-of-work limit', () => {
+    const hex = readFileSync(
+      new URL(
+        './fixtures/btg-headers/testnet-v3-height-6048.hex',
+        import.meta.url,
+      ),
+      'utf8',
+    ).trim();
+    const block = BlockGold.fromHex(hex);
+    block.bits = 0x207fffff;
+    assert.strictEqual(
+      block.checkProofOfWork(false, { ...testnet, forkHeight: 10000 }),
+      false,
+    );
+  });
+
+  it('requires a single 32-byte coinbase witness reserved value', () => {
+    const coinbase = new Transaction();
+    coinbase.addInput(new Uint8Array(32), 0xffffffff);
+    coinbase.addOutput(new Uint8Array(0), 1n);
+    coinbase.ins[0].witness = [new Uint8Array(32), new Uint8Array(1)];
+    assert.throws(
+      () => BlockGold.calculateMerkleRoot([coinbase], true),
+      /Invalid coinbase witness reserved value/,
+    );
+
+    coinbase.ins[0].witness = [new Uint8Array(32), new Uint8Array(1)];
+    coinbase.addOutput(
+      Uint8Array.from([
+        0x6a,
+        0x24,
+        0xaa,
+        0x21,
+        0xa9,
+        0xed,
+        ...new Uint8Array(32),
+      ]),
+      0n,
+    );
+    const witnessSpend = new Transaction();
+    witnessSpend.addInput(new Uint8Array(32), 0);
+    witnessSpend.addOutput(new Uint8Array(0), 1n);
+    witnessSpend.ins[0].witness = [new Uint8Array([1])];
+    const block = new BlockGold();
+    block.transactions = [coinbase, witnessSpend];
+    block.merkleRoot = BlockGold.calculateMerkleRoot(block.transactions);
+    assert.strictEqual(block.checkTxRoots(), false);
   });
 
   it('decodes only canonical positive 256-bit compact targets', () => {
@@ -62,7 +148,7 @@ describe('BTG extended block headers', () => {
     const block = BlockGold.fromBuffer(raw);
     assert.strictEqual(block.height, 14300);
     assert.strictEqual(block.transactions?.length, 11);
-    assert.deepStrictEqual(block.toBuffer(), raw);
+    assert.deepStrictEqual(Buffer.from(block.toBuffer()), raw);
     assert.strictEqual(block.checkTxRoots(), true);
     assert.strictEqual(block.hasWitness(), true);
     assert.strictEqual(raw.length, 2932);
@@ -73,7 +159,10 @@ describe('BTG extended block headers', () => {
     assert.ok(stripped.length < raw.length);
     const strippedBlock = BlockGold.fromBuffer(stripped);
     assert.strictEqual(strippedBlock.hasWitness(), false);
-    assert.deepStrictEqual(strippedBlock.toBuffer(), stripped);
+    assert.deepStrictEqual(
+      Buffer.from(strippedBlock.toBuffer()),
+      Buffer.from(stripped),
+    );
     assert.strictEqual(block.weight(), stripped.length * 3 + raw.length);
     assert.strictEqual(block.weight(), 11620);
     assert.strictEqual(

@@ -12,10 +12,15 @@ import { verifyEquihash, type EquihashParameters } from './equihash.js';
 
 export interface BlockGoldNetwork {
   forkHeight: number;
+  /** BTG Core's post-BTG-fork proof-of-work limit, as a 0x-prefixed uint256. */
+  powLimit: string;
+  /** BTG Core's pre-BTG-fork proof-of-work limit, as a 0x-prefixed uint256. */
+  powLimitLegacy: string;
   equihashForkHeight?: number;
   equihash?: EquihashParameters;
   equihashLegacy?: EquihashParameters;
   lwma?: LwmaConfig;
+  lwmaLegacy?: LwmaConfig;
 }
 
 /** BTG's 140-byte base header, including height, reserved bytes, 256-bit nonce and solution. */
@@ -59,11 +64,11 @@ export class BlockGold implements LwmaBlock {
       b.transactions = [];
       for (let i = 0; i < Number(count); i++) {
         const start = r.offset;
-        const tx = Transaction.fromBuffer(data.slice(start), true);
+        const tx = Transaction.fromBuffer(data.subarray(start), true);
         const length = tx.byteLength();
         if (length <= 0 || r.offset + length > data.length)
           throw new Error('Truncated transaction');
-        const raw = data.slice(start, start + length);
+        const raw = data.subarray(start, start + length);
         if (tools.compare(tx.toBuffer(), raw) !== 0)
           throw new Error('Noncanonical transaction encoding');
         b.transactions.push(tx);
@@ -96,8 +101,13 @@ export class BlockGold implements LwmaBlock {
     if (mutated) mutated.value = false;
     if (!transactions.length)
       throw new TypeError('Cannot compute merkle root for zero transactions');
-    if (forWitness && !transactions[0].ins[0]?.witness.length)
-      throw new TypeError('Cannot compute witness commit for non-segwit block');
+    if (forWitness) {
+      const coinbaseWitness = transactions[0].ins[0]?.witness;
+      if (!coinbaseWitness || coinbaseWitness.length !== 1)
+        throw new TypeError('Invalid coinbase witness reserved value');
+      if (coinbaseWitness[0].length !== 32)
+        throw new TypeError('Invalid witness reserved value');
+    }
     let level = transactions.map(tx => tx.getHash(forWitness));
     while (level.length > 1) {
       const next: Uint8Array[] = [];
@@ -112,8 +122,6 @@ export class BlockGold implements LwmaBlock {
     }
     if (!forWitness) return level[0];
     const reserved = transactions[0].ins[0].witness[0];
-    if (reserved.length !== 32)
-      throw new Error('Invalid witness reserved value');
     return crypto.hash256(tools.concat([level[0], reserved]));
   }
 
@@ -249,8 +257,22 @@ export class BlockGold implements LwmaBlock {
     validateSolution: boolean,
     network: BlockGoldNetwork,
   ): boolean {
+    if (!Number.isSafeInteger(network.forkHeight))
+      throw new Error('Invalid BTG fork height');
     const hash = reverseBuffer(this.getHash(network));
+    const targetValue = bitsToTarget(this.bits);
     const target = BlockGold.calculateTarget(this.bits);
+    const limitText =
+      this.height >= network.forkHeight
+        ? network.powLimit
+        : network.powLimitLegacy;
+    if (
+      typeof limitText !== 'string' ||
+      !/^0x[0-9a-fA-F]{1,64}$/.test(limitText)
+    )
+      throw new Error('Missing or invalid BTG proof-of-work limit');
+    const limit = BigInt(limitText);
+    if (limit <= 0n || limit >= 1n << 256n || targetValue > limit) return false;
     if (tools.compare(hash, target) > 0) return false;
     if (this.height < network.forkHeight || !validateSolution) return true;
     const params =
@@ -273,8 +295,13 @@ export class BlockGold implements LwmaBlock {
     network: BlockGoldNetwork,
     previousBlocks: BlockGold[],
   ): boolean {
-    if (!network.lwma || this.height < network.lwma.enableHeight) return true;
-    return this.bits === calcNextBits(this, previousBlocks, network.lwma);
+    const config =
+      network.equihashForkHeight !== undefined &&
+      this.height < network.equihashForkHeight
+        ? (network.lwmaLegacy ?? network.lwma)
+        : network.lwma;
+    if (!config || this.height < config.enableHeight) return true;
+    return this.bits === calcNextBits(this, previousBlocks, config);
   }
 }
 

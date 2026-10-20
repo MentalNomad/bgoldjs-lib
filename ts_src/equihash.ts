@@ -24,11 +24,17 @@ export function verifyEquihash(
   const { n, k, person } = params;
   if (
     header.length !== 140 ||
-    !((n === 200 && k === 9) || (n === 144 && k === 5))
+    !Number.isInteger(n) ||
+    !Number.isInteger(k) ||
+    n < 8 ||
+    n > 256 ||
+    n % 8 !== 0 ||
+    k < 1 ||
+    k > 9
   )
     return false;
   const collisionBits = n / (k + 1);
-  if (!Number.isInteger(collisionBits)) return false;
+  if (!Number.isInteger(collisionBits) || collisionBits < 1) return false;
   const collisionBytes = Math.ceil(collisionBits / 8);
   const hashLength = (k + 1) * collisionBytes;
   const indicesPerHash = Math.floor(512 / n);
