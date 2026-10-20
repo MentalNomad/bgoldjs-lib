@@ -6,11 +6,13 @@ Scope: published bgoldjs-lib 5.2.0 (`references/historical-published/package`) a
 |---|---|---|
 | `address` | Preserve | Keep upstream address helpers; BTG network objects supply the proper prefixes/HRP. |
 | `bip32`, `BIP32Interface` | Preserve/adapt | Use current `bip32` package and `Uint8Array` APIs; retain coin type 156 in examples. |
+| 3.3.3 `HDNode` | Adapt | Use `BIP32Factory(ecc)` from `bip32`; migrate `HDNode.fromSeedBuffer` to `bip32.fromSeed` and keep the BTG network explicit. |
 | `crypto` | Preserve | Keep the upstream hash primitives and byte-array return types. |
 | `ECPair`, `ECPairInterface`, `Signer`, `SignerAsync` | Adapt | Use the separately maintained `ecpair` package; document its factory/ECC initialization and async signer contracts. |
 | `networks`, `Network` | Adapt | Preserve BTG mainnet, Testnetv3 and regtest identity. Keep consensus-era params typed by this SDK, not imported from the abandoned Equihash package. |
 | `payments`, `Payment`, `PaymentCreator`, `PaymentOpts`, `Stack`, `StackElement` | Preserve/adapt | Retain modern upstream payment constructors and types; BTG support is network-dependent, not a different script system. |
 | `script`, `opcodes`, `OpCode` | Preserve | Use upstream script operations and byte arrays. |
+| 3.3.3 `ECSignature`, `script` template properties, `bufferutils` | Adapt | Use `script.signature.encode/decode` for compact-signature/DER+sighash conversion, maintained ECC verification, and `payments` constructors for script templates. Byte reading/writing is available through the existing `src/bufferutils` subpath; it is no longer a root export. |
 | `lwma` namespace / `calcNextBits` | Preserve/adapt | Preserve public calculator and config fields using checked `bigint` target math, including the Equihash fork's initial 100x target reduction and 45-block hold when configured. `BlockGold` selects optional legacy LWMA parameters before that fork. Caller must supply the contiguous preceding window for ordinary retargets; this is not full contextual consensus validation. |
 | `Block` | Preserve upstream | Ordinary Bitcoin-format block parser remains available for Bitcoin serialization; it is not a BTG block parser. |
 | `BlockGold` | Adapt | Dedicated BTG extended-header parser/serializer, legacy-header hash mode, configured pre/post-BTG proof-of-work limit checks, Equihash proof verification and LWMA check. Independently sourced fixtures cover both proof eras. |
