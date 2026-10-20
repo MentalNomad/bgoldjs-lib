@@ -1,5 +1,5 @@
 import { Taptree } from '../types.js';
-import { PsbtInput, PsbtOutput, TapLeaf } from 'bip174';
+import type { PsbtInput, PsbtOutput, TapLeaf } from 'bip174' with { "resolution-mode": "import" };
 /**
  * Converts a public key to an X-only public key.
  * @param pubKey The public key to convert.

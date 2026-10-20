@@ -1,4 +1,4 @@
-import { bitcoin as BITCOIN_NETWORK } from '../networks.js';
+import { defaultNetwork as BITCOIN_NETWORK } from '../networks.js';
 import * as bscript from '../script.js';
 import * as scriptNumber from '../script_number.js';
 import { BufferSchema, isPoint, stacksEqual } from '../types.js';
@@ -63,6 +63,24 @@ export function p2ms(a, opts) {
     ),
     a,
   );
+  for (const [name, value] of [
+    ['m', a.m],
+    ['n', a.n],
+  ]) {
+    if (
+      value !== undefined &&
+      (!Number.isInteger(value) || value < 1 || value > 20)
+    )
+      throw new TypeError(`${name} must be an integer from 1 to 20`);
+  }
+  if (a.pubkeys && (a.pubkeys.length < 1 || a.pubkeys.length > 20))
+    throw new TypeError('Pubkey count must be from 1 to 20');
+  if (a.pubkeys && a.n !== undefined && a.n !== a.pubkeys.length)
+    throw new TypeError('Pubkey count mismatch');
+  if (a.pubkeys && a.m !== undefined && a.m > a.pubkeys.length)
+    throw new TypeError('Pubkey count cannot be less than m');
+  if (a.m !== undefined && a.n !== undefined && a.m > a.n)
+    throw new TypeError('Pubkey count cannot be less than m');
   const network = a.network || BITCOIN_NETWORK;
   const o = { network };
   let chunks = [];

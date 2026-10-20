@@ -1,6 +1,8 @@
 /** BTG's Linear Weighted Moving Average difficulty calculation. */
 export interface LwmaConfig {
     enableHeight: number;
+    /** BTG Equihash consensus fork height; applies the historic 100x reduction and hold. */
+    equihashForkHeight?: number;
     testnet: boolean;
     regtest: boolean;
     powTargetSpacing: number;

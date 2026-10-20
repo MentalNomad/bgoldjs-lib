@@ -18,12 +18,14 @@ export declare class Transaction {
     static readonly SIGHASH_ALL = 1;
     static readonly SIGHASH_NONE = 2;
     static readonly SIGHASH_SINGLE = 3;
+    static readonly SIGHASH_FORKID = 64;
     static readonly SIGHASH_ANYONECANPAY = 128;
+    static readonly FORKID_BTG = 79;
     static readonly SIGHASH_OUTPUT_MASK = 3;
     static readonly SIGHASH_INPUT_MASK = 128;
     static readonly ADVANCED_TRANSACTION_MARKER = 0;
     static readonly ADVANCED_TRANSACTION_FLAG = 1;
-    static fromBuffer(buffer: Uint8Array, _NO_STRICT?: boolean): Transaction;
+    static fromBuffer(buffer: Uint8Array, _NO_STRICT?: boolean, allowWitness?: boolean): Transaction;
     static fromHex(hex: string): Transaction;
     static isCoinbaseHash(buffer: Uint8Array): boolean;
     version: number;
@@ -48,6 +50,12 @@ export declare class Transaction {
      * This hash can then be used to sign the provided transaction input.
      */
     hashForSignature(inIndex: number, prevOutScript: Uint8Array, hashType: number): Uint8Array;
+    /**
+     * Hash a legacy or SegWit-v0 input using Bitcoin Gold's replay-protected
+     * BIP143 digest. `hashType` is the one-byte signature suffix; the BTG fork
+     * id is added to the four-byte hash type in the preimage.
+     */
+    hashForGoldSignature(inIndex: number, prevOutScript: Uint8Array, value: bigint, hashType: number): Uint8Array;
     hashForWitnessV1(inIndex: number, prevOutScripts: Uint8Array[], values: bigint[], hashType: number, leafHash?: Uint8Array, annex?: Uint8Array): Uint8Array;
     hashForWitnessV0(inIndex: number, prevOutScript: Uint8Array, value: bigint, hashType: number): Uint8Array;
     getHash(forWitness?: boolean): Uint8Array;
@@ -58,3 +66,5 @@ export declare class Transaction {
     setWitness(index: number, witness: Uint8Array[]): void;
     private __toBuffer;
 }
+/** True only for the six supported BTG ECDSA hash-type suffixes. */
+export declare function isValidBtgSighashType(hashType: number): boolean;

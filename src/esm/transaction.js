@@ -49,25 +49,29 @@ export class Transaction {
   static SIGHASH_ALL = 0x01;
   static SIGHASH_NONE = 0x02;
   static SIGHASH_SINGLE = 0x03;
+  static SIGHASH_FORKID = 0x40;
   static SIGHASH_ANYONECANPAY = 0x80;
+  static FORKID_BTG = 0x4f;
   static SIGHASH_OUTPUT_MASK = 0x03;
   static SIGHASH_INPUT_MASK = 0x80;
   static ADVANCED_TRANSACTION_MARKER = 0x00;
   static ADVANCED_TRANSACTION_FLAG = 0x01;
-  static fromBuffer(buffer, _NO_STRICT) {
+  static fromBuffer(buffer, _NO_STRICT, allowWitness = true) {
     const bufferReader = new BufferReader(buffer);
     const tx = new Transaction();
     tx.version = bufferReader.readUInt32();
-    const marker = bufferReader.readUInt8();
-    const flag = bufferReader.readUInt8();
     let hasWitnesses = false;
-    if (
-      marker === Transaction.ADVANCED_TRANSACTION_MARKER &&
-      flag === Transaction.ADVANCED_TRANSACTION_FLAG
-    ) {
-      hasWitnesses = true;
-    } else {
-      bufferReader.offset -= 2;
+    if (allowWitness) {
+      const marker = bufferReader.readUInt8();
+      const flag = bufferReader.readUInt8();
+      if (
+        marker === Transaction.ADVANCED_TRANSACTION_MARKER &&
+        flag === Transaction.ADVANCED_TRANSACTION_FLAG
+      ) {
+        hasWitnesses = true;
+      } else {
+        bufferReader.offset -= 2;
+      }
     }
     const vinLen = bufferReader.readVarInt();
     for (let i = 0; i < vinLen; ++i) {
@@ -101,6 +105,8 @@ export class Transaction {
     return tx;
   }
   static fromHex(hex) {
+    if (!/^(?:[0-9a-fA-F]{2})+$/.test(hex))
+      throw new Error('Invalid transaction hex');
     return Transaction.fromBuffer(tools.fromHex(hex), false);
   }
   static isCoinbaseHash(buffer) {
@@ -278,6 +284,21 @@ export class Transaction {
     tools.writeInt32(buffer, buffer.length - 4, hashType, 'LE');
     txTmp.__toBuffer(buffer, 0, false);
     return bcrypto.hash256(buffer);
+  }
+  /**
+   * Hash a legacy or SegWit-v0 input using Bitcoin Gold's replay-protected
+   * BIP143 digest. `hashType` is the one-byte signature suffix; the BTG fork
+   * id is added to the four-byte hash type in the preimage.
+   */
+  hashForGoldSignature(inIndex, prevOutScript, value, hashType) {
+    if (!isValidBtgSighashType(hashType)) {
+      throw new Error('Bitcoin Gold requires a supported FORKID sighash type');
+    }
+    if (inIndex >= this.ins.length) {
+      throw new Error(`Input index ${inIndex} is out of range`);
+    }
+    const forkIdHashType = hashType | (Transaction.FORKID_BTG << 8);
+    return this.hashForWitnessV0(inIndex, prevOutScript, value, forkIdHashType);
   }
   hashForWitnessV1(inIndex, prevOutScripts, values, hashType, leafHash, annex) {
     // https://github.com/bitcoin/bips/blob/master/bip-0341.mediawiki#common-signature-message
@@ -547,4 +568,20 @@ export class Transaction {
       return buffer.slice(initialOffset, bufferWriter.offset);
     return buffer;
   }
+}
+/** True only for the six supported BTG ECDSA hash-type suffixes. */
+export function isValidBtgSighashType(hashType) {
+  if (!Number.isInteger(hashType) || hashType < 0 || hashType > 0xff) {
+    return false;
+  }
+  const forkIdAndAnyoneCanPay =
+    Transaction.SIGHASH_FORKID | Transaction.SIGHASH_ANYONECANPAY;
+  const flags = hashType & forkIdAndAnyoneCanPay;
+  const baseType = hashType & ~forkIdAndAnyoneCanPay;
+  return (
+    (flags === Transaction.SIGHASH_FORKID || flags === forkIdAndAnyoneCanPay) &&
+    (baseType === Transaction.SIGHASH_ALL ||
+      baseType === Transaction.SIGHASH_NONE ||
+      baseType === Transaction.SIGHASH_SINGLE)
+  );
 }

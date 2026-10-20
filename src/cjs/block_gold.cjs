@@ -91,13 +91,13 @@ class BlockGold {
       for (let i = 0; i < Number(count); i++) {
         const start = r.offset;
         const tx = transaction_js_1.Transaction.fromBuffer(
-          data.slice(start),
+          data.subarray(start),
           true,
         );
         const length = tx.byteLength();
         if (length <= 0 || r.offset + length > data.length)
           throw new Error('Truncated transaction');
-        const raw = data.slice(start, start + length);
+        const raw = data.subarray(start, start + length);
         if (tools.compare(tx.toBuffer(), raw) !== 0)
           throw new Error('Noncanonical transaction encoding');
         b.transactions.push(tx);
@@ -124,8 +124,13 @@ class BlockGold {
     if (mutated) mutated.value = false;
     if (!transactions.length)
       throw new TypeError('Cannot compute merkle root for zero transactions');
-    if (forWitness && !transactions[0].ins[0]?.witness.length)
-      throw new TypeError('Cannot compute witness commit for non-segwit block');
+    if (forWitness) {
+      const coinbaseWitness = transactions[0].ins[0]?.witness;
+      if (!coinbaseWitness || coinbaseWitness.length !== 1)
+        throw new TypeError('Invalid coinbase witness reserved value');
+      if (coinbaseWitness[0].length !== 32)
+        throw new TypeError('Invalid witness reserved value');
+    }
     let level = transactions.map(tx => tx.getHash(forWitness));
     while (level.length > 1) {
       const next = [];
@@ -140,21 +145,11 @@ class BlockGold {
     }
     if (!forWitness) return level[0];
     const reserved = transactions[0].ins[0].witness[0];
-    if (reserved.length !== 32)
-      throw new Error('Invalid witness reserved value');
     return crypto.hash256(tools.concat([level[0], reserved]));
   }
-  toBuffer(headersOnly = false, legacy = false) {
-    const headerLength = legacy
-      ? 80
-      : 140 + varIntSize(this.solution.length) + this.solution.length;
-    const txs =
-      headersOnly || !this.transactions ? undefined : this.transactions;
-    const total =
-      headerLength +
-      (txs
-        ? varIntSize(txs.length) + txs.reduce((n, tx) => n + tx.byteLength(), 0)
-        : 0);
+  toBuffer(headersOnly = false, legacy = false, allowWitness = true) {
+    const txs = headersOnly ? undefined : this.transactions;
+    const total = this.byteLength(headersOnly, allowWitness, legacy);
     const out = new Uint8Array(total);
     const w = new bufferutils_js_1.BufferWriter(out);
     w.writeInt32(this.version);
@@ -176,17 +171,32 @@ class BlockGold {
     if (txs) {
       w.writeVarInt(txs.length);
       for (const tx of txs) {
-        const raw = tx.toBuffer();
+        const raw = serializeTransaction(tx, allowWitness);
         w.writeSlice(raw);
       }
     }
     return w.end();
   }
-  toHex(headersOnly = false, legacy = false) {
-    return tools.toHex(this.toBuffer(headersOnly, legacy));
+  toHex(headersOnly = false, legacy = false, allowWitness = true) {
+    return tools.toHex(this.toBuffer(headersOnly, legacy, allowWitness));
   }
-  byteLength(headersOnly = false, _allowWitness = true, legacy = false) {
-    return this.toBuffer(headersOnly, legacy).length;
+  byteLength(headersOnly = false, allowWitness = true, legacy = false) {
+    const headerLength = legacy
+      ? 80
+      : 140 + varIntSize(this.solution.length) + this.solution.length;
+    const txs = headersOnly ? undefined : this.transactions;
+    return (
+      headerLength +
+      (txs
+        ? varIntSize(txs.length) +
+          txs.reduce((n, tx) => n + tx.byteLength(allowWitness), 0)
+        : 0)
+    );
+  }
+  weight() {
+    const stripped = this.byteLength(false, false);
+    const total = this.byteLength(false, true);
+    return stripped * 3 + total;
   }
   getHash(network) {
     return crypto.hash256(
@@ -202,7 +212,9 @@ class BlockGold {
     return new Date(this.timestamp * 1000);
   }
   getWitnessCommit() {
-    if (!this.transactions?.[0]?.ins[0]?.witness.length) return null;
+    // A commitment output still requires a reserved value when its witness
+    // stack is absent. Discover the output independently from witness data.
+    if (!this.transactions?.[0]) return null;
     const prefix = Uint8Array.from([0x6a, 0x24, 0xaa, 0x21, 0xa9, 0xed]);
     const commits = this.transactions[0].outs
       .filter(
@@ -259,8 +271,22 @@ class BlockGold {
     }
   }
   checkProofOfWork(validateSolution, network) {
+    if (!Number.isSafeInteger(network.forkHeight))
+      throw new Error('Invalid BTG fork height');
     const hash = (0, bufferutils_js_1.reverseBuffer)(this.getHash(network));
+    const targetValue = (0, lwma_js_1.bitsToTarget)(this.bits);
     const target = BlockGold.calculateTarget(this.bits);
+    const limitText =
+      this.height >= network.forkHeight
+        ? network.powLimit
+        : network.powLimitLegacy;
+    if (
+      typeof limitText !== 'string' ||
+      !/^0x[0-9a-fA-F]{1,64}$/.test(limitText)
+    )
+      throw new Error('Missing or invalid BTG proof-of-work limit');
+    const limit = BigInt(limitText);
+    if (limit <= 0n || limit >= 1n << 256n || targetValue > limit) return false;
     if (tools.compare(hash, target) > 0) return false;
     if (this.height < network.forkHeight || !validateSolution) return true;
     const params =
@@ -279,10 +305,14 @@ class BlockGold {
     );
   }
   checkTargetBits(network, previousBlocks) {
-    if (!network.lwma || this.height < network.lwma.enableHeight) return true;
+    const config =
+      network.equihashForkHeight !== undefined &&
+      this.height < network.equihashForkHeight
+        ? (network.lwmaLegacy ?? network.lwma)
+        : network.lwma;
+    if (!config || this.height < config.enableHeight) return true;
     return (
-      this.bits ===
-      (0, lwma_js_1.calcNextBits)(this, previousBlocks, network.lwma)
+      this.bits === (0, lwma_js_1.calcNextBits)(this, previousBlocks, config)
     );
   }
 }
@@ -300,4 +330,24 @@ function readCanonicalVarInt(reader) {
   if (reader.offset - start !== size)
     throw new Error('Noncanonical CompactSize integer');
   return value;
+}
+function serializeTransaction(tx, allowWitness) {
+  if (allowWitness) return tx.toBuffer();
+  const out = new Uint8Array(tx.byteLength(false));
+  const writer = new bufferutils_js_1.BufferWriter(out);
+  writer.writeUInt32(tx.version);
+  writer.writeVarInt(tx.ins.length);
+  for (const input of tx.ins) {
+    writer.writeSlice(input.hash);
+    writer.writeUInt32(input.index);
+    writer.writeVarSlice(input.script);
+    writer.writeUInt32(input.sequence);
+  }
+  writer.writeVarInt(tx.outs.length);
+  for (const output of tx.outs) {
+    writer.writeUInt64(output.value);
+    writer.writeVarSlice(output.script);
+  }
+  writer.writeUInt32(tx.locktime);
+  return writer.end();
 }

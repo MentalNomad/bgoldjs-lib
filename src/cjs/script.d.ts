@@ -69,8 +69,8 @@ export declare function isCanonicalPubKey(buffer: Uint8Array): boolean;
 /**
  * Checks if the provided hash type is defined.
  *
- * A hash type is considered defined if its modified value (after masking with ~0x80)
- * is greater than 0x00 and less than 0x04.
+ * A hash type is considered defined if its base value (after masking the
+ * ANYONECANPAY and FORKID flags) is ALL, NONE, or SINGLE.
  *
  * @param hashType - The hash type to check.
  * @returns True if the hash type is defined, false otherwise.

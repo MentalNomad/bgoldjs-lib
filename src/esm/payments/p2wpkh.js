@@ -1,5 +1,5 @@
 import * as bcrypto from '../crypto.js';
-import { bitcoin as BITCOIN_NETWORK } from '../networks.js';
+import { defaultNetwork as BITCOIN_NETWORK } from '../networks.js';
 import * as bscript from '../script.js';
 import { BufferSchema, isPoint, NBufferSchemaFactory } from '../types.js';
 import * as lazy from './lazy.js';

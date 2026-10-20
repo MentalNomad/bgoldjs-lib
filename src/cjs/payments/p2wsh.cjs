@@ -114,7 +114,7 @@ function p2wsh(a, opts) {
   });
   let network = a.network;
   if (!network) {
-    network = (a.redeem && a.redeem.network) || networks_js_1.bitcoin;
+    network = (a.redeem && a.redeem.network) || networks_js_1.defaultNetwork;
   }
   const o = { network };
   lazy.prop(o, 'address', () => {

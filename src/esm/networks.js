@@ -1,6 +1,30 @@
-/**
- * Represents the Bitcoin network configuration.
- */
+const BTG_POW_LIMIT =
+  '0x0007ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff';
+const BTG_POW_LIMIT_LEGACY =
+  '0x00000000ffffffffffffffffffffffffffffffffffffffffffffffffffffffff';
+function lwmaConfig(
+  network,
+  enableHeight,
+  equihashForkHeight,
+  adjustWeight,
+  minDenominator,
+  solveTimeLimitation,
+  powLimit,
+) {
+  return {
+    enableHeight,
+    equihashForkHeight,
+    testnet: network === 'test',
+    regtest: network === 'regtest',
+    powTargetSpacing: 600,
+    averagingWindow: 45,
+    adjustWeight,
+    minDenominator,
+    solveTimeLimitation,
+    powLimit,
+  };
+}
+/** Bitcoin network compatibility parameters. These do not activate BTG ForkID. */
 export const bitcoin = {
   /**
    * The message prefix used for signing Bitcoin messages.
@@ -36,9 +60,7 @@ export const bitcoin = {
    */
   wif: 0x80,
 };
-/**
- * Represents the regtest network configuration.
- */
+/** Bitcoin regtest compatibility parameters. */
 export const regtest = {
   messagePrefix: '\x18Bitcoin Signed Message:\n',
   bech32: 'bcrt',
@@ -50,9 +72,7 @@ export const regtest = {
   scriptHash: 0xc4,
   wif: 0xef,
 };
-/**
- * Represents the testnet network configuration.
- */
+/** Bitcoin testnet compatibility parameters. */
 export const testnet = {
   messagePrefix: '\x18Bitcoin Signed Message:\n',
   bech32: 'tb',
@@ -64,3 +84,76 @@ export const testnet = {
   scriptHash: 0xc4,
   wif: 0xef,
 };
+/** Bitcoin Gold mainnet. BTG ECDSA signatures require FORKID 79. */
+export const bitcoingold = {
+  messagePrefix: '\x1dBitcoin Gold Signed Message:\n',
+  bech32: 'btg',
+  bip32: {
+    public: 0x0488b21e,
+    private: 0x0488ade4,
+  },
+  pubKeyHash: 0x26,
+  scriptHash: 0x17,
+  wif: 0x80,
+  forkId: 0x4f,
+  forkHeight: 491407,
+  powLimit: BTG_POW_LIMIT,
+  powLimitLegacy: BTG_POW_LIMIT_LEGACY,
+  equihashForkHeight: 536200,
+  equihashLegacy: { n: 200, k: 9, person: 'ZcashPoW' },
+  equihash: { n: 144, k: 5, person: 'BgoldPoW' },
+  lwma: lwmaConfig('main', 536200, 536200, 13772, 10, true, BTG_POW_LIMIT),
+};
+/** Bitcoin Gold Testnetv3. BTG ECDSA signatures require FORKID 79. */
+export const bitcoingoldtestnet = {
+  messagePrefix: '\x1dBitcoin Gold Signed Message:\n',
+  bech32: 'tbtg',
+  bip32: {
+    public: 0x043587cf,
+    private: 0x04358394,
+  },
+  pubKeyHash: 0x6f,
+  scriptHash: 0xc4,
+  wif: 0xef,
+  forkId: 0x4f,
+  forkHeight: 1,
+  powLimit: BTG_POW_LIMIT,
+  powLimitLegacy: BTG_POW_LIMIT_LEGACY,
+  equihashForkHeight: 14300,
+  equihashLegacy: { n: 200, k: 9, person: 'ZcashPoW' },
+  equihash: { n: 144, k: 5, person: 'BgoldPoW' },
+  lwma: lwmaConfig('test', 81, 14300, 13772, 10, false, BTG_POW_LIMIT),
+  lwmaLegacy: lwmaConfig('test', 81, 14300, 13632, 3, false, BTG_POW_LIMIT),
+};
+/** Bitcoin Gold regtest. Uses the BTG-specific `btgrt` witness HRP. */
+export const bitcoingoldregtest = {
+  messagePrefix: '\x1dBitcoin Gold Signed Message:\n',
+  bech32: 'btgrt',
+  bip32: {
+    public: 0x043587cf,
+    private: 0x04358394,
+  },
+  pubKeyHash: 0x6f,
+  scriptHash: 0xc4,
+  wif: 0xef,
+  forkId: 0x4f,
+  forkHeight: 2000,
+  powLimit:
+    '0x7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff',
+  powLimitLegacy:
+    '0x7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff',
+  equihashForkHeight: 2001,
+  equihashLegacy: { n: 48, k: 5, person: 'ZcashPoW' },
+  equihash: { n: 96, k: 5, person: 'BgoldPoW' },
+  lwma: lwmaConfig(
+    'regtest',
+    0,
+    2001,
+    13772,
+    10,
+    true,
+    '0x7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff',
+  ),
+};
+/** Public payment, address, and PSBT APIs use BTG mainnet by default. */
+export const defaultNetwork = bitcoingold;

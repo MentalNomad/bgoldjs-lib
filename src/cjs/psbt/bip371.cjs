@@ -57,6 +57,7 @@ exports.tapTreeFromList = tapTreeFromList;
 exports.checkTaprootInputForSigs = checkTaprootInputForSigs;
 const types_js_1 = require('../types.cjs');
 const transaction_js_1 = require('../transaction.cjs');
+const networks_js_1 = require('../networks.cjs');
 const psbtutils_js_1 = require('./psbtutils.cjs');
 const bip341_js_1 = require('../payments/bip341.cjs');
 const index_js_1 = require('../payments/index.cjs');
@@ -187,6 +188,9 @@ function checkTaprootScriptPubkey(outputData, newOutputData) {
 function getTaprootScripPubkey(tapInternalKey, tapTree) {
   const scriptTree = tapTree && tapTreeFromList(tapTree.leaves);
   const { output } = (0, index_js_1.p2tr)({
+    // Pure Bitcoin template validation. The public PSBT/network gates decide
+    // whether Taproot is supported before signing or extraction.
+    network: networks_js_1.bitcoin,
     internalPubkey: tapInternalKey,
     scriptTree,
   });

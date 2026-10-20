@@ -1,5 +1,5 @@
 import { sha256 } from '@noble/hashes/sha256';
-import { bitcoin as BITCOIN_NETWORK } from '../networks.js';
+import { defaultNetwork as BITCOIN_NETWORK } from '../networks.js';
 import * as bscript from '../script.js';
 import {
   Buffer256bitSchema,

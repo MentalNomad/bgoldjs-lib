@@ -123,8 +123,10 @@ export function toBech32(data, version, prefix) {
  * @throws If the output script has no matching address.
  */
 export function fromOutputScript(output, network) {
-  // TODO: Network
-  network = network || networks.bitcoin;
+  network = network || networks.defaultNetwork;
+  if (network.forkId !== undefined && isTaprootOutput(output)) {
+    throw new Error('Taproot addresses are not supported on this network');
+  }
   try {
     return payments.p2pkh({ output, network }).address;
   } catch (e) {}
@@ -153,7 +155,7 @@ export function fromOutputScript(output, network) {
  * @throws If the address has an invalid prefix or no matching script.
  */
 export function toOutputScript(address, network) {
-  network = network || networks.bitcoin;
+  network = network || networks.defaultNetwork;
   let decodeBase58;
   let decodeBech32;
   try {
@@ -177,8 +179,12 @@ export function toOutputScript(address, network) {
         if (decodeBech32.data.length === 32)
           return payments.p2wsh({ hash: decodeBech32.data }).output;
       } else if (decodeBech32.version === 1) {
+        if (network.forkId !== undefined)
+          throw new Error(
+            'Taproot addresses are not supported on this network',
+          );
         if (decodeBech32.data.length === 32)
-          return payments.p2tr({ pubkey: decodeBech32.data }).output;
+          return payments.p2tr({ pubkey: decodeBech32.data, network }).output;
       } else if (
         decodeBech32.version >= FUTURE_SEGWIT_MIN_VERSION &&
         decodeBech32.version <= FUTURE_SEGWIT_MAX_VERSION &&
@@ -197,4 +203,7 @@ export function toOutputScript(address, network) {
     }
   }
   throw new Error(address + ' has no matching Script');
+}
+function isTaprootOutput(output) {
+  return output.length === 34 && output[0] === 0x51 && output[1] === 0x20;
 }

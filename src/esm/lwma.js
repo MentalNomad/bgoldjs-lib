@@ -1,10 +1,27 @@
 export function calcNextBits(current, previous, config) {
   const { averagingWindow: n } = config;
-  if (!Number.isSafeInteger(current.height) || n < 1 || previous.length <= n)
+  if (!Number.isSafeInteger(current.height) || n < 1)
+    throw new Error('Invalid LWMA height or averaging window');
+  const byHeight = new Map(previous.map(block => [block.height, block]));
+  if (
+    config.equihashForkHeight !== undefined &&
+    current.height >= config.equihashForkHeight &&
+    current.height < config.equihashForkHeight + n
+  ) {
+    const last = byHeight.get(current.height - 1);
+    if (!last)
+      throw new Error(
+        `Block with height ${current.height - 1} is missing, cannot calculate next target`,
+      );
+    if (current.height !== config.equihashForkHeight) return last.bits;
+    const reduced = bitsToTarget(last.bits) * 100n;
+    const limit = BigInt(config.powLimit);
+    return targetToBits(reduced >= limit ? limit : reduced);
+  }
+  if (previous.length <= n)
     throw new Error(
       `LWMA needs the last ${n + 1} blocks to determine the next target`,
     );
-  const byHeight = new Map(previous.map(block => [block.height, block]));
   for (let h = current.height - n - 1; h < current.height; h++)
     if (!byHeight.has(h))
       throw new Error(

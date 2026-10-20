@@ -1,4 +1,4 @@
-import { PsbtInput } from 'bip174';
+import type { PsbtInput } from 'bip174' with { "resolution-mode": "import" };
 export declare const isP2MS: (script: Uint8Array) => boolean;
 export declare const isP2PK: (script: Uint8Array) => boolean;
 export declare const isP2PKH: (script: Uint8Array) => boolean;

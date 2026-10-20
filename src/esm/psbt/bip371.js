@@ -1,5 +1,6 @@
 import { isTapleaf, isTaptree } from '../types.js';
 import { Transaction } from '../transaction.js';
+import { bitcoin } from '../networks.js';
 import {
   witnessStackToScriptWitness,
   pubkeyPositionInScript,
@@ -135,6 +136,9 @@ function checkTaprootScriptPubkey(outputData, newOutputData) {
 function getTaprootScripPubkey(tapInternalKey, tapTree) {
   const scriptTree = tapTree && tapTreeFromList(tapTree.leaves);
   const { output } = p2tr({
+    // Pure Bitcoin template validation. The public PSBT/network gates decide
+    // whether Taproot is supported before signing or extraction.
+    network: bitcoin,
     internalPubkey: tapInternalKey,
     scriptTree,
   });
