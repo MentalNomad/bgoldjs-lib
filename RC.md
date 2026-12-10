@@ -11,7 +11,7 @@ The GitHub prerelease distributes the SDK package qualified on 20 October 2026. 
 | BTG Core oracle | [Core 0.21.3 source `4ca55fe`](https://github.com/BTCGPU/BTCGPU/commit/4ca55feaad7958d24593f0980aca20784eb54ebc) |
 | BitGoJS reference | [v54.7.0, `0344a4f`](https://github.com/BitGo/BitGoJS/releases/tag/v54.7.0), with [`@bitgo/sdk-coin-btg` 2.8.69](https://www.npmjs.com/package/@bitgo/sdk-coin-btg/v/2.8.69) |
 
-The archive has 150 regular files. All 137 compiled runtime and declaration files match the qualified Git commit byte for byte. The archive’s embedded README and private package manifest describe the October handoff. The fork README gives the release download and current signing-helper version.
+The archive has 150 regular files. All 137 compiled runtime and declaration files match the qualified Git commit byte for byte. Running `npm pack --ignore-scripts` again on 10 December in the retained Windows qualification checkout reproduced the archive’s SHA-256. Use the pinned archive for identical installation input across platforms. The archive’s embedded README and private package manifest describe the October handoff. The fork README gives the release download and current signing-helper version.
 
 ## SDK and transaction checks
 
@@ -21,11 +21,13 @@ The archive has 150 regular files. All 137 compiled runtime and declaration file
 
 The BTG contract covers mainnet, Testnetv3 and regtest address encodings, with ForkID 79 ECDSA for legacy and SegWit v0 spends. Protected ALL commits to `0x4f41` and signatures end in `0x41`. On-chain acceptance evidence comes from disconnected regtest. Applications supply their own deposit confirmation policy, authenticated prevouts, output authorization and signing keys. [API migration guide](docs/API-MIGRATION.md)
 
-## Exchange deposit
+## Exchange deposit and multisig withdrawal
 
 The example derives a native SegWit two-of-three wallet from three public extended keys. BitGo’s `Btg` module uses mainnet address encoding. Decoding its deposit address gives the same 34-byte output script as the SDK’s watch-only wallet. The Core test encodes that script with the `btgrt` regtest prefix.
 
 On disconnected Core 0.21.3, two mature synthetic coinbases funded a regular transaction. Core mined the 50 BTG deposit at height 2003, and `gettxout` returned the expected script and amount at output 1. The checked-in file contains that confirmed deposit transaction. [Raw deposit](exchange/core-deposit.hex)
+
+BitGo’s `@bitgo/wasm-utxo` 5.30.2 verified the combined PSBT signatures for the first two wallet xpubs. The third key had no signature. The example also checks the finalized spend with `@bitgo/utxo-lib` 11.25.3. Core accepted the withdrawal into its mempool and mined it at height 2004. It paid 10 BTG to the recipient, returned 39.9999 BTG to the wallet and charged 10,000 satoshis. The offline replay compares Core’s transaction ID and witness transaction ID, which covers the signature bytes. [Core result](exchange/core-result.json) · [Replay and live regtest instructions](exchange/REGTEST.md)
 
 ## Dependencies at release
 

@@ -1,0 +1,26 @@
+{
+  "chain": "regtest",
+  "peers": 0,
+  "core": "/Bitcoin Gold:0.21.3/",
+  "funding": {
+    "txid": "c0a3061697dd14e08abfebf8153eb55b84a3e41611c6783cff35cae2176ab45e",
+    "block": "63f29880be928fa35a09bd964f6b3c0e691384cde0112038c123f0b51890a5bd",
+    "height": 2003,
+    "confirmations": 1,
+    "vout": 1,
+    "sats": "5000000000",
+    "scriptPubKey": "0020b59cb4adf6337c66fb53a079984c51d4710a1216710adfa6897859f6feb0b8f8",
+    "address": "btgrt1qkkwtft0kxd7xd76n5puesnz363cs5yskwy9dlf5f0pvldl4shruqqa2edd"
+  },
+  "withdrawal": {
+    "txid": "b56257eb36ecb7af7c3d8e81fee9c2d59b95bcdeef37863149382365ab0be620",
+    "block": "36a95544c7dee1dabfe21b4c83a88606db0764876ac58da6a63a4ea60028ccc9",
+    "height": 2004,
+    "confirmations": 1,
+    "mempoolAccepted": true,
+    "wtxid": "5491b3aef621c8ddef85b767c836d958bdea0d4f238eb1141f0aa9b6a1c87a3f",
+    "recipientSats": "1000000000",
+    "changeSats": "3999990000",
+    "feeSats": "10000"
+  }
+}
