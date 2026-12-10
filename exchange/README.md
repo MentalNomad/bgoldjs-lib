@@ -6,17 +6,16 @@ All wallet material and default funds are public test fixtures. Never fund any a
 
 ## Install and run
 
-Use Node.js 22 or newer. From this directory:
+Use Node.js 22 or 24. Run these commands from the `exchange` directory of the tagged checkout.
 
 ```sh
-npm ci
+npm ci --include=dev --ignore-scripts
 npm test
-npm run example
 ```
 
-`npm test` runs the synthetic offline withdrawal and negative regressions. No node or network service is contacted during the example. The `npm ci` step downloads the locked development tools from npm unless they are already cached.
+`npm test` runs the synthetic offline withdrawal, the signer-policy regressions and a replay of the exact withdrawal that Bitcoin Gold Core confirmed. After installation these checks run offline. To print the withdrawal for the confirmed deposit, run `node example.cjs --funding-tx core-deposit.hex`. To mine a new deposit and spend it on your own test node, follow the real-node walkthrough. [Disconnected Core walkthrough](REGTEST.md)
 
-The SDK artifact is the exact 150,398-byte unpublished package tarball at `bgoldjs-lib-7.0.0-rc.0.tgz`, with SHA-256 `bd7141498115f853ed6526b96d0c7b2b1fd6276820915f5d4b8be0509e2a47af`. The lockfile refers to it as `file:./bgoldjs-lib-7.0.0-rc.0.tgz`. It is included in this checkout; attach those same bytes to the GitHub prerelease. When starting from a separate source checkout, place the release asset at `exchange/bgoldjs-lib-7.0.0-rc.0.tgz` before running `npm ci`, then verify its SHA-256.
+The lockfile installs `bgoldjs-lib-7.0.0-rc.0.tgz` from this directory. It is the same 150,398-byte archive attached to the GitHub prerelease. Compare its SHA-256 with `bd7141498115f853ed6526b96d0c7b2b1fd6276820915f5d4b8be0509e2a47af`. [Release assets](https://github.com/MentalNomad/bgoldjs-lib/releases/tag/bgoldjs-lib-v7.0.0-rc.0)
 
 ## Wallet derivation and BitGo checks
 

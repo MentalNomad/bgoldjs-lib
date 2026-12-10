@@ -8,6 +8,8 @@ const recorded = require('./core-result.json');
 async function check() {
   const fundingHex = fs.readFileSync(path.join(__dirname, 'core-deposit.hex'), 'utf8');
   const payment = await buildExchangeExample(fundingHex);
+  const confirmedHex = fs.readFileSync(path.join(__dirname, 'core-withdrawal.hex'), 'utf8').trim();
+  assert.equal(payment.rawWithdrawalHex, confirmedHex);
   assert.equal(payment.funding.txid, recorded.funding.txid);
   assert.equal(payment.funding.vout, recorded.funding.vout);
   assert.equal(payment.withdrawalTxid, recorded.withdrawal.txid);

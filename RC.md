@@ -32,3 +32,5 @@ BitGo’s `@bitgo/wasm-utxo` 5.30.2 verified the combined PSBT signatures for th
 ## Dependencies at release
 
 The 10 December npm audit reported zero advisories for the SDK runtime and for a clean consumer with the documented signing helpers. The fork uses `tiny-secp256k1` 2.2.5 and updates the development lock to `cross-spawn` 7.1.2 and `serialize-javascript` 7.1.5. The full SDK development audit still flags 12 moderate package entries involving `glob` and `minimatch` in build or test tools. It reports zero high or critical entries. [Signing helper advisory](https://github.com/advisories/GHSA-hj9c-qx2w-g7mh)
+
+The exchange comparison has its own lockfile. Its full audit lists 17 low-severity package entries tracing to a single advisory for the transitive BitGo dependency `elliptic`. npm lists no available fix for those paths. The SDK tarball has no BitGo dependency. [Exchange dependency lock](exchange/package-lock.json) · [elliptic advisory](https://github.com/advisories/GHSA-848j-6mx2-7j84)

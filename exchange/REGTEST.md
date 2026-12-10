@@ -1,9 +1,9 @@
 # Confirm a deposit and withdrawal on BTG Core
 
-The offline replay uses the raw 50 BTG regtest deposit from the release check. It locates the wallet output, rebuilds the withdrawal and compares both its transaction ID and witness transaction ID with Core’s record. From this directory run the following commands.
+The offline replay uses the raw 50 BTG regtest deposit from the release check. It locates the wallet output, rebuilds the withdrawal and compares its bytes, transaction ID and witness transaction ID with Core’s record. [Raw deposit](core-deposit.hex) · [Raw withdrawal](core-withdrawal.hex)
 
 ```sh
-npm ci --ignore-scripts
+npm ci --include=dev --ignore-scripts
 node check-core-vector.cjs
 ```
 

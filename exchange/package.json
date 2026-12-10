@@ -7,7 +7,7 @@
     "node": ">=22.0.0"
   },
   "scripts": {
-    "test": "node example.cjs && node regression.cjs",
+    "test": "node example.cjs && node regression.cjs && node check-core-vector.cjs",
     "example": "node example.cjs",
     "regression": "node regression.cjs"
   },
