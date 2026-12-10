@@ -1,3 +1,7 @@
+# bgoldjs-lib 7.0.0-rc.0
+
+The Bitcoin Gold SDK uses bigint satoshi amounts, Uint8Array transaction data and PSBT-based signing for legacy and SegWit v0 inputs. The exchange example derives a two-of-three deposit address and spends a confirmed regtest deposit with ForkID 79 signatures. [Exchange walkthrough](exchange/README.md) · [Migration from 5.2](docs/API-MIGRATION.md) · [Release qualification](RC.md)
+
 # 6.1.7
 __added__
 - skip ecc library verification via DANGER_DO_NOT_VERIFY_ECCLIB flag

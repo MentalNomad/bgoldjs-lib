@@ -1,16 +1,18 @@
-# bgoldjs-lib — unpublished BTG SDK candidate
+# bgoldjs-lib 7.0.0-rc.0
 
-This project modernizes bgoldjs-lib on a stable bitcoinjs-lib 7 foundation. It is an **unpublished release candidate**. The accompanying RC.md handoff report records candidate acceptance, tested runtimes and the tarball checksum. Package publication remains disabled with private:true.
+This JavaScript and TypeScript SDK builds and signs Bitcoin Gold transactions. The exchange integration goal is to let an exchange derive a watch-only deposit address, recognize its funded output and pay a recipient with two independent signers. The example checks the result against BitGo’s BTG module. [Exchange walkthrough](exchange/README.md)
+
+Download the installable package from the MentalNomad GitHub prerelease. Its SHA-256 is `bd7141498115f853ed6526b96d0c7b2b1fd6276820915f5d4b8be0509e2a47af`. The release contains the original qualified SDK tarball and the tagged source includes a locked exchange example. [Release assets](https://github.com/MentalNomad/bgoldjs-lib/releases/tag/bgoldjs-lib-v7.0.0-rc.0) · [Qualification record](RC.md)
 
 BTG signing uses ForkID79: protected ALL has preimage word `0x4f41` and DER signature suffix `0x41`. Supported network definitions are mainnet, Testnetv3 and isolated regtest, with legacy and SegWit-v0 single-key/multisig scripts, including the historical CLTV multisig helper. Taproot and public Bitcoin-only networks are outside the qualified BTG contract. Address prefixes alone do not supply replay protection.
 
 ## Install and run the examples
 
-Use the qualified tarball path recorded in RC.md, in a new consumer directory. The separate maintained key packages are explicit example dependencies:
+From a new consumer directory containing the downloaded tarball, install the SDK and the key packages used by its bundled examples.
 
 ```sh
 npm init -y
-npm install /absolute/path/to/bgoldjs-lib-7.0.0-rc.0.tgz ecpair@3.0.2 bip32@5.0.1 tiny-secp256k1@2.2.4
+npm install ./bgoldjs-lib-7.0.0-rc.0.tgz ecpair@3.0.2 bip32@5.0.1 tiny-secp256k1@2.2.5
 node node_modules/bgoldjs-lib/examples/derive.cjs
 node node_modules/bgoldjs-lib/examples/offline-multisig.cjs
 ```

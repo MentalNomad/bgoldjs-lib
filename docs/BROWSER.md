@@ -19,7 +19,7 @@ and coin156 address. The example generates an ephemeral random key solely to
 exercise a secure RNG/WIF round trip; it never prints its private key or WIF.
 All signing and HD examples otherwise use explicitly public test material.
 
-tiny-secp256k1 2.2.4 publishes a WASM browser entry. The supplied esbuild plugin
+tiny-secp256k1 2.2.5 publishes a WASM browser entry. The supplied esbuild plugin
 embeds those original bytes and connects its original rand.browser.js and
 validate_error.js imports. This small build adapter is necessary for this
 bundler's WASM import handling; it adds no cryptographic algorithm or randomness

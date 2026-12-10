@@ -11,7 +11,6 @@ listen=0
 discover=0
 dnsseed=0
 upnp=0
-natpmp=0
 txindex=1
 rpcuser=bgold-sdk-test
 rpcpassword=public-isolated-sdk-test-only
@@ -29,7 +28,7 @@ These credentials are public test data for a loopback-only synthetic node. Choos
 bgoldd -datadir=/absolute/path/to/new-datadir -printtoconsole=1
 ```
 
-From a clean consumer with the qualified unpublished package and example key dependencies installed:
+Install the GitHub release package and its example key dependencies in a clean consumer directory. [Installation instructions](../README.md)
 
 ```sh
 BGOLD_RPC_URL=http://bgold-sdk-test:public-isolated-sdk-test-only@127.0.0.1:20443/ node node_modules/bgoldjs-lib/examples/regtest.cjs
@@ -44,5 +43,3 @@ Stop this exact owned node after testing:
 ```sh
 bgold-cli -datadir=/absolute/path/to/new-datadir -regtest -rpcport=20443 stop
 ```
-
-The candidate's publication, production deployment and real funds remain outside this walkthrough.
