@@ -60,6 +60,8 @@ function calcNextBits(current, previous, config) {
   return targetToBits(result >= limit ? limit : result);
 }
 function bitsToTarget(bits) {
+  if (!Number.isInteger(bits) || bits < 0 || bits > 0xffffffff)
+    throw new Error('Invalid compact target');
   const size = bits >>> 24;
   const word = bits & 0x007fffff;
   if (
@@ -74,7 +76,7 @@ function bitsToTarget(bits) {
     size <= 3
       ? BigInt(word >>> (8 * (3 - size)))
       : BigInt(word) << BigInt(8 * (size - 3));
-  if (target === 0n || targetToBits(target) !== bits >>> 0)
+  if (target === 0n || targetToBits(target) !== bits)
     throw new Error('Noncanonical compact target');
   return target;
 }

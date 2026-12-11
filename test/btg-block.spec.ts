@@ -138,8 +138,37 @@ describe('BTG extended block headers', () => {
       Buffer.from(BlockGold.calculateTarget(0x1d00ffff)).toString('hex'),
       '00000000ffff0000000000000000000000000000000000000000000000000000',
     );
-    for (const bits of [0x1d80ffff, 0x1d000000, 0x1c0000ff, 0x23000001])
-      assert.throws(() => BlockGold.calculateTarget(bits));
+    assert.strictEqual(
+      Buffer.from(BlockGold.calculateTarget(0x01010000)).toString('hex'),
+      '00'.repeat(31) + '01',
+    );
+    assert.strictEqual(
+      Buffer.from(BlockGold.calculateTarget(0x2100ffff)).toString('hex'),
+      'ffff' + '00'.repeat(30),
+    );
+    for (const bits of [
+      0x1d80ffff,
+      0x1d000000,
+      0x1c0000ff,
+      0x01003456,
+      0x21010000,
+      0x22000100,
+      0x23000001,
+      0x01123456,
+      0x220000ff,
+      0x1d00ffff + 0.5,
+      0x11d00ffff,
+      0x1d00ffff - 0x100000000,
+    ]) {
+      assert.throws(() => BlockGold.calculateTarget(bits), /compact target/);
+      const block = new BlockGold();
+      block.height = 14300;
+      block.bits = bits;
+      assert.throws(
+        () => block.checkProofOfWork(true, testnet),
+        /compact target/,
+      );
+    }
   });
 
   it('roundtrips an archived full block and validates its transaction roots', () => {
