@@ -1,8 +1,22 @@
-# bgoldjs-lib 7.0.0-rc.0
+# bgoldjs-lib for Bitcoin Gold
 
 This JavaScript and TypeScript SDK builds and signs Bitcoin Gold transactions. The exchange integration goal is to let an exchange derive a watch-only deposit address, recognize its funded output and pay a recipient with two independent signers. The example checks the result against BitGo’s BTG module. [Exchange walkthrough](exchange/README.md)
 
-Download the installable package from the MentalNomad GitHub prerelease. Its SHA-256 is `bd7141498115f853ed6526b96d0c7b2b1fd6276820915f5d4b8be0509e2a47af`. The release contains the original qualified SDK tarball and the tagged source includes a locked exchange example. [Release assets](https://github.com/MentalNomad/bgoldjs-lib/releases/tag/bgoldjs-lib-v7.0.0-rc.0) · [Qualification record](RC.md)
+**Released package** — The MentalNomad GitHub prerelease distributes `bgoldjs-lib-7.0.0-rc.0.tgz` from SDK source `8bacee4`. Its SHA-256 is `bd7141498115f853ed6526b96d0c7b2b1fd6276820915f5d4b8be0509e2a47af`. The public npm registry still serves 5.2.0 under the bare package name as of 11 December 2026. [Release assets](https://github.com/MentalNomad/bgoldjs-lib/releases/tag/bgoldjs-lib-v7.0.0-rc.0) · [Qualification record](RC.md)
+
+**Source under review** — This checkout includes the bitcoinjs-lib 7.0.5 compact-target check for Bitcoin-compatible `Block` and stricter numeric input checks for BTG targets. These changes postdate the archive. Use `BlockGold` for BTG headers. Its proof check enforces the selected era’s target limit and checks the Equihash solution when requested. Expected difficulty and chain context are separate checks. [Source provenance](docs/PROVENANCE.md)
+
+## Build and test this checkout
+
+Use Node.js 22.13 or later in the 22.x series, or Node.js 24. From the repository root, install the locked build dependencies, rebuild both module formats, and run the SDK suite.
+
+```sh
+npm ci --include=dev --ignore-scripts
+npm test
+npm run lint:tests
+```
+
+The exchange walkthrough has its own lockfile and tests the frozen GitHub archive with BitGo’s BTG coin package 2.8.70. It replays a confirmed regtest withdrawal offline and checks the exact witness bytes. [Run the exchange checks](exchange/README.md)
 
 BTG signing uses ForkID79: protected ALL has preimage word `0x4f41` and DER signature suffix `0x41`. Supported network definitions are mainnet, Testnetv3 and isolated regtest, with legacy and SegWit-v0 single-key/multisig scripts, including the historical CLTV multisig helper. Taproot and public Bitcoin-only networks are outside the qualified BTG contract. Address prefixes alone do not supply replay protection.
 
@@ -17,7 +31,7 @@ node node_modules/bgoldjs-lib/examples/derive.cjs
 node node_modules/bgoldjs-lib/examples/offline-multisig.cjs
 ```
 
-Both examples use public deterministic test material. Never send coins to those keys or addresses. `derive.cjs` demonstrates a watch-only account and path `m/84'/156'/0'/0/0`. `offline-multisig.cjs` constructs an invented funding transaction, sends separate serialized PSBTs to two signers, combines their signatures, validates, finalizes and extracts a transaction with a10000sat fee. That invented prevout is not spendable.
+Both examples use public deterministic test material. Never send coins to those keys or addresses. `derive.cjs` demonstrates a watch-only account and path `m/84'/156'/0'/0/0`. `offline-multisig.cjs` constructs a synthetic funding transaction, sends separate serialized PSBTs to two signers, combines their signatures, validates, finalizes and extracts a transaction with a 10,000 sat fee. The synthetic prevout cannot be spent on a real network.
 
 For a complete real-node synthetic transaction walkthrough, follow [REGTEST.md](docs/REGTEST.md), then run:
 
@@ -52,4 +66,4 @@ Serialized PSBTs do not carry trusted validation state. After importing finalize
 
 Key generation/HD derivation use separate maintained `ecpair` and `bip32` factories with an ECC implementation. Always pass the BTG network to those external factories: their own defaults describe Bitcoin. No SDK fallback to insecure random bytes is provided. Node22/24 Windows/Linux and browser module support are selected targets; see RC.md for observed qualification results. The [browser setup](docs/BROWSER.md) includes the tested WASM build adapter and WebCrypto requirements.
 
-[API migration map](docs/API-MIGRATION.md) describes historical exports and breaking changes. [Source provenance](docs/PROVENANCE.md) records the stable tag and the npm/Git discrepancy. The historical standalone transaction tutorial should be superseded by these complete installed-package examples after qualification; this project does not alter its remote repository.
+The [API migration map](docs/API-MIGRATION.md) describes historical exports and breaking changes. [Source provenance](docs/PROVENANCE.md) records the original version pins, the subsequent Git and npm comparison, and the changes included in this checkout.

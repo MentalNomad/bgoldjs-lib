@@ -1,5 +1,6 @@
 // Exercise a confirmed exchange deposit and withdrawal on a disconnected BTG Core node.
 const assert = require('node:assert/strict');
+const mineRegtestBlocks = require('../examples/mine-regtest.cjs');
 const fs = require('node:fs');
 const sdk = require('bgoldjs-lib');
 const { ECPairFactory } = require('ecpair');
@@ -36,7 +37,7 @@ async function main() {
   const network = sdk.networks.bitcoingoldregtest;
   const minerKey = ECPairFactory(require('tiny-secp256k1')).fromPrivateKey(Buffer.alloc(32, 0x11), { network });
   const miner = sdk.payments.p2pkh({ pubkey: minerKey.publicKey, network });
-  if (chain.blocks < 2002) await rpc('generatetoaddress', 2002 - chain.blocks, miner.address);
+  await mineRegtestBlocks(rpc, 2002 - chain.blocks, miner.address);
 
   // Early regtest coinbases pay 50 BTG. Use two mature outputs owned by this test miner.
   const inputs = [];

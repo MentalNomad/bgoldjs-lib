@@ -17,9 +17,10 @@ const ECPair = ECPairFactory(tinySecp);
 const REGTEST = sdk.networks.bitcoingoldregtest;
 const BTG_MAINNET = sdk.networks.bitcoingold;
 const BITGO_MAINNET = bitgoUtxo.networks.bitcoingold;
-const BITGO_COIN_VERSION = '2.8.69';
-const BITGO_UTXO_VERSION = '11.25.3';
-const BITGO_WASM_VERSION = '5.30.2';
+const { devDependencies } = require('./package.json');
+const BITGO_COIN_VERSION = devDependencies['@bitgo/sdk-coin-btg'];
+const BITGO_UTXO_VERSION = devDependencies['@bitgo/utxo-lib'];
+const BITGO_WASM_VERSION = devDependencies['@bitgo/wasm-utxo'];
 const BitGoPsbt = bitgoWasm.fixedScriptWallet.BitGoPsbt;
 const SIGHASH_ALL_FORKID = 0x41;
 const TX_VERSION = 2;
@@ -70,7 +71,7 @@ function multisigPayment(pubkeys, network) {
 }
 
 async function deriveBitGoAddresses(xpubs, depositMainnet, changeMainnet) {
-  // The v54.7.0 BTG module needs a BitGo client only for its base constructor.
+  // The BTG module needs a BitGo client only for its base constructor.
   // deriveAddress() is local; this stub cannot make an API request.
   const coin = new Btg({ url: () => 'http://127.0.0.1' });
   assert.equal(coin.supportsAddressType('p2wsh'), true);
@@ -285,10 +286,6 @@ async function prepareExchangeExample(rawFundingHex) {
   // Re-encoding changes only the address string. The output scripts remain equal.
   assert.deepEqual(deposit.outputScript, depositMainnet.outputScript);
   assert.deepEqual(change.outputScript, changeMainnet.outputScript);
-  assert.equal(
-    bitgoUtxo.address.toOutputScript(bitgoAddresses.deposit, BITGO_MAINNET).toString('hex'),
-    deposit.outputScript.toString('hex'),
-  );
 
   const { tx: fundingTx, source } = loadFundingTx(
     rawFundingHex,

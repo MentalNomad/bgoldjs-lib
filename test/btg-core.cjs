@@ -3,6 +3,7 @@
  * Core independently signs each ordinary case and verifies every SDK spend.
  */
 const assert = require('node:assert/strict');
+const mineRegtestBlocks = require('../examples/mine-regtest.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
@@ -143,13 +144,13 @@ async function run() {
   try { records.revision = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: path.resolve(__dirname, '..'), encoding: 'utf8' }).trim(); }
   catch { records.revision = 'installed-package'; }
   const height = await rpc('getblockcount');
-  if (height < 2002) await rpc('generatetoaddress', 2002 - height, miner.address);
+  await mineRegtestBlocks(rpc, 2002 - height, miner.address);
   const forms = ['p2pkh', 'p2wpkh', 'p2sh-p2wpkh', 'p2sh-multisig', 'p2wsh-multisig', 'p2sh-p2wsh-multisig'];
   const funds = [];
   for (const form of forms) funds.push(await funding(form));
   const mixed = [await funding('p2pkh'), await funding('p2wpkh')];
   const edge = [await funding('p2wpkh'), await funding('p2wpkh')];
-  await rpc('generatetoaddress', 101, miner.address);
+  await mineRegtestBlocks(rpc, 101, miner.address);
   for (const f of funds) {
     let broadcast;
     for (const [flag, name] of sighashes) {

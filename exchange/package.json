@@ -12,7 +12,7 @@
     "regression": "node regression.cjs"
   },
   "devDependencies": {
-    "@bitgo/sdk-coin-btg": "2.8.69",
+    "@bitgo/sdk-coin-btg": "2.8.70",
     "@bitgo/utxo-lib": "11.25.3",
     "@bitgo/wasm-utxo": "5.30.2",
     "bgoldjs-lib": "file:./bgoldjs-lib-7.0.0-rc.0.tgz",

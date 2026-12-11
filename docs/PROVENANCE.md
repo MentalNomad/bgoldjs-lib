@@ -1,5 +1,22 @@
 # Source and package provenance
 
+## 11 December 2026 source review
+
+The public v7.0.4 tag now resolves to the original npm Git revision. The
+v7.0.5 tag and npm package agree on
+`b1b8e77b0093ee46197f82cb538d006b885b60ce`. All 90 runtime and declaration
+files in the integrity-checked package match that tag after line-ending
+normalization. [Upstream changes](https://github.com/bitcoinjs/bitcoinjs-lib/compare/v7.0.4...v7.0.5)
+
+This checkout carries the upstream Bitcoin `Block` parser and proof check,
+including the earlier change to avoid copying the unparsed remainder for
+each transaction. The upstream check rejects negative, zero and overflowing
+targets. BTG’s separate `BlockGold` and LWMA decoder also require canonical
+compact encoding. The SDK archive distributed on 10 December records the
+earlier implementation. [October qualification and December prerelease](../RC.md)
+
+## October 2026 source freeze
+
 The integration starts from the latest publicly tagged stable bitcoinjs-lib
 release observed at launch, **v7.0.1**, commit
 `dc7f0673a8789afed0850ef4c49659d092c5b963`. The tag object is
@@ -7,15 +24,10 @@ release observed at launch, **v7.0.1**, commit
 verified; local GPG trust has not been independently established. Master is not
 used as a moving dependency. Upstream MIT attribution is retained in LICENSE.
 
-The npm registry reports 7.0.4, with gitHead
-`acbdab6bab401254a6dca202b7ab4ad095296561`, but the public repository has no
-corresponding tag and rejects a fetch of that commit. The reported package is
-preserved as a reference, not represented as a verified source commit. Launch
-metadata, tarballs and source comparisons are in the coordinator workspace's
-logs/ and references/. Public Git tags and npm metadata were checked again on
-20 October 2026: the same discrepancy remains. The selected suitable stable
-source is 7.0.1 because it can be pinned to public tagged source and matched to
-its package. This is explicitly not a claim to use the newest npm package.
+On 20 October the registry reported 7.0.4 with gitHead
+`acbdab6bab401254a6dca202b7ab4ad095296561`. The corresponding Git tag and
+commit were unavailable at that time. The integration used the publicly
+verifiable 7.0.1 tag and reviewed the 7.0.4 package changes individually.
 
 All 90 generated source/declaration files from the 7.0.1 published tarball match
 the chosen tagged source after normalizing CRLF/LF. All 48 historical 5.2.0
