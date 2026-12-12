@@ -23,7 +23,7 @@ rpcallowip=127.0.0.1
 rpcport=20443
 ```
 
-Start Core with `bgoldd -datadir=/absolute/path/to/new-datadir`. In a second terminal, run the following from the checkout’s `exchange` directory and give the example the path to that node’s RPC cookie. Keep the adjacent `examples` directory available. Its mining helper requests up to 100 blocks at a time so slow machines can reach activation across multiple RPC calls.
+Start Core with `bgoldd -datadir=/absolute/path/to/new-datadir`. In a second terminal, run the following from the checkout’s `exchange` directory and give the example the path to that node’s RPC cookie. Keep the adjacent `examples` directory available. Its mining helper requests up to 20 blocks at a time so slow machines can reach activation across multiple RPC calls.
 
 ```sh
 export BGOLD_RPC_URL=http://127.0.0.1:20443/
