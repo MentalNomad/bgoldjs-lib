@@ -1,12 +1,14 @@
 # BTG offline deposit and multisig withdrawal
 
-This deterministic example uses the frozen `bgoldjs-lib` 7.0.0-rc.0 package and the BitGoJS v54.7.0 BTG module (`@bitgo/sdk-coin-btg` 2.8.69). It derives a watch-only 2-of-3 P2WSH receive script, creates an explicit withdrawal to a recipient plus wallet change, signs with two separate test keys, and checks the signatures with BitGo code.
+This example uses the frozen `bgoldjs-lib` 7.0.0-rc.0 package and `@bitgo/sdk-coin-btg` 2.8.70 from BitGoJS v54.7.1. It derives a watch-only 2-of-3 P2WSH receive script, creates a withdrawal to a recipient plus wallet change, signs with two separate test keys, and checks the signatures with BitGo code.
+
+The 10 December release used 2.8.69. The current comparison follows the published 2.8.70 package revision `4a4ab295`. Its README mistakenly imports `Btg` from the Litecoin package. Use `const { Btg } = require('@bitgo/sdk-coin-btg')` as in the runnable example. [BitGoJS release notes](https://github.com/BitGo/BitGoJS/releases/tag/v54.7.1) · [Published module source](https://github.com/BitGo/BitGoJS/tree/4a4ab295ef99c6b88c5fb70ecdd359adbb6661c7/modules/sdk-coin-btg)
 
 All wallet material and default funds are public test fixtures. Never fund any address from this example.
 
 ## Install and run
 
-Use Node.js 22 or 24. Run these commands from the `exchange` directory of the tagged checkout.
+Use Node.js 22.13 or later in the 22.x series, or Node.js 24. Run these commands from this checkout’s `exchange` directory.
 
 ```sh
 npm ci --include=dev --ignore-scripts
@@ -28,9 +30,9 @@ scriptPubKey:    0020b59cb4adf6337c66fb53a079984c51d4710a1216710adfa6897859f6feb
 
 The installed BitGo BTG module is mainnet-only, so it independently derives the matching `btg1...` mainnet-form address from mainnet-version xpubs. BitGo’s address decodes to the same scriptPubKey; the example re-encodes that script as `btgrt1...` for BTG regtest. It does not claim BitGo testnet support.
 
-The example checks addresses with `Btg.deriveAddress` from `@bitgo/sdk-coin-btg@2.8.69`, pinned to `@bitgo/wasm-utxo@5.30.2`. It verifies the combined SDK PSBT with BitGo’s WASM `BitGoPsbt.verifySignature` using each root xpub and BIP32 derivation data. It also parses the finalized raw transaction with `@bitgo/utxo-lib@11.25.3` and independently verifies each BTG SegWit-v0/ForkID signature against the funding script and amount. Both verifiers report signatures for the first two wallet keys and none for the third.
+The example checks addresses with `Btg.deriveAddress` and verifies the combined SDK PSBT using `BitGoPsbt.verifySignature` from `@bitgo/wasm-utxo@5.30.2`, each root xpub and the BIP32 derivation data. It also parses the finalized raw transaction with `@bitgo/utxo-lib@11.25.3` and independently verifies each BTG SegWit-v0/ForkID signature against the funding script and amount. Both verifiers identify the first two wallet keys as signers. The Core replay checks the full signed transaction, including witness order.
 
-The withdrawal policy is explicit: one 50 BTG input, a 10 BTG recipient output, a 39.9999 BTG change output to the next BitGo chain, a 10,000 sat fee, transaction version 2, locktime 0, and final input sequence `0xffffffff` (RBF disabled). Both offline signers re-check the outpoint, funding transaction, input amount/scripts, recipient, change, fee, version, locktime, sequence, and derivation records before signing.
+The withdrawal spends one 50 BTG input, pays the recipient 10 BTG, returns 39.9999 BTG to the next BitGo chain and pays a 10,000 sat fee. It uses transaction version 2, locktime 0 and final input sequence `0xffffffff`, so it does not signal opt-in RBF. Both offline signers re-check the outpoint, funding transaction, input amount and scripts, recipient, change, fee, version, locktime, sequence and derivation records before signing.
 
 ## Use a real disconnected regtest funding transaction
 

@@ -59,16 +59,7 @@ export class BlockGold {
     return b;
   }
   static calculateTarget(bits) {
-    const target = bitsToTarget(bits);
-    if (target >= 1n << 256n)
-      throw new Error('Compact target exceeds 256 bits');
-    const out = new Uint8Array(32);
-    let n = target;
-    for (let i = 31; i >= 0; i--) {
-      out[i] = Number(n & 255n);
-      n >>= 8n;
-    }
-    return out;
+    return targetBytes(bitsToTarget(bits));
   }
   static calculateMerkleRoot(transactions, forWitness = false, mutated) {
     if (mutated) mutated.value = false;
@@ -221,9 +212,7 @@ export class BlockGold {
   checkProofOfWork(validateSolution, network) {
     if (!Number.isSafeInteger(network.forkHeight))
       throw new Error('Invalid BTG fork height');
-    const hash = reverseBuffer(this.getHash(network));
     const targetValue = bitsToTarget(this.bits);
-    const target = BlockGold.calculateTarget(this.bits);
     const limitText =
       this.height >= network.forkHeight
         ? network.powLimit
@@ -235,7 +224,8 @@ export class BlockGold {
       throw new Error('Missing or invalid BTG proof-of-work limit');
     const limit = BigInt(limitText);
     if (limit <= 0n || limit >= 1n << 256n || targetValue > limit) return false;
-    if (tools.compare(hash, target) > 0) return false;
+    const hash = reverseBuffer(this.getHash(network));
+    if (tools.compare(hash, targetBytes(targetValue)) > 0) return false;
     if (this.height < network.forkHeight || !validateSolution) return true;
     const params =
       network.equihashForkHeight !== undefined &&
@@ -263,6 +253,10 @@ export class BlockGold {
   }
 }
 export { BlockGold as Block };
+// bitsToTarget already enforces a positive, canonical uint256.
+function targetBytes(target) {
+  return tools.fromHex(target.toString(16).padStart(64, '0'));
+}
 function varIntSize(n) {
   return n < 0xfd ? 1 : n <= 0xffff ? 3 : n <= 0xffffffff ? 5 : 9;
 }

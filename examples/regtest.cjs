@@ -1,6 +1,7 @@
 // Complete synthetic BTG walkthrough. Only disconnected loopback regtest is permitted.
 // Start the dedicated node as described in docs/REGTEST.md before running this file.
 const assert = require('node:assert/strict');
+const mineRegtestBlocks = require('./mine-regtest.cjs');
 const sdk = require('bgoldjs-lib');
 const ecc = require('tiny-secp256k1');
 const { ECPairFactory } = require('ecpair');
@@ -25,7 +26,7 @@ async function main() {
   const initial = await rpc('getblockchaininfo');
   assert.equal(initial.chain, 'regtest');
   assert.equal(await rpc('getconnectioncount'), 0, 'disconnected node required');
-  if (initial.blocks < 2002) await rpc('generatetoaddress', 2002 - initial.blocks, miner.address);
+  await mineRegtestBlocks(rpc, 2002 - initial.blocks, miner.address);
   const results = [];
   for (const payment of [miner, destination]) {
     // Mine directly to the chosen script, then mature its synthetic coinbase.
@@ -35,7 +36,7 @@ async function main() {
     const funding = sdk.Transaction.fromHex(raw);
     const index = funding.outs.findIndex(out => Buffer.from(out.script).equals(Buffer.from(payment.output)));
     assert.ok(index >= 0);
-    await rpc('generatetoaddress', 101, miner.address);
+    await mineRegtestBlocks(rpc, 101, miner.address);
     const prevout = funding.outs[index];
     const input = { hash: funding.getId(), index, nonWitnessUtxo: funding.toBuffer() };
     if (payment === destination) input.witnessUtxo = prevout;
